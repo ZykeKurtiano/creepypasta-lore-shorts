@@ -2,417 +2,198 @@ import React from "react";
 import {
   AbsoluteFill,
   Easing,
-  Img,
   interpolate,
-  random,
-  spring,
-  staticFile,
   useCurrentFrame,
-  useVideoConfig,
 } from "remotion";
-import { PatientVictimCharacter } from "../components/characters/PatientVictimCharacter";
-import { FONT_MONO, SafeCentered } from "../components/SafeZone";
+import { HumanBase } from "../components/stock/HumanBase";
+import { ClinicalDossier2010 } from "../components/stock/RakeProps";
+import { FONT_MONO } from "../components/SafeZone";
 
 /**
- * Scene5ItalyParasite (frames 1605–2078, 53.50–69.27s) — El Retake:
- * Parásito biológico documentado en una clínica aislada de Italia (2010).
+ * Scene5ItalyParasite (frames 1605–2078, 53.50–69.27s) — El Retake: Parásito
+ * de Italia 2010.
  *
- * Micro-beats clínicos estilo Date un Short:
- *  1. Plano General del pasillo + sello RETAKE MODERNO // BIO-HORROR + ECG.
- *  2. Sello ITALIA — 2010 + insignia de riesgo biológico + ECG acelerando.
- *  3. Lupa circular clínica translúcida (2.4x) sobre manos que mutan en vivo
- *     + badges NECROSIS DÉRMICA / ELONGACIÓN ÓSEA (siempre sobre y=1180).
- *  4. Macro-Zoom 2.4x al rostro en agonía + contador MUTACIÓN: 100%.
+ * Sala de aislamiento hospitalario 100% vectorial: paredes verde clínico
+ * (#0d1e21 / #163033), ventanal de observación con reflejo oblicuo, luz
+ * fluorescente superior con leve variación de brillo (sin parpadeo estridente),
+ * cama metálica en perspectiva lateral y suelo estéril (floorY = 1490).
+ *
+ * El paciente (variant="patient", rimColor #5EEAD4) muta suavemente de
+ * mutationProgress 0 (local 40) a 1 (local 420), cambiando su emoción de
+ * startled a panic. ClinicalDossier2010 en zona segura (bpm 82 → 134) y
+ * micro-beats clínicos con líneas guía: NECROSIS, ELONGACIÓN ÓSEA y
+ * OJOS NEGROS · 100% (con zoom 1.0 → 1.95 al rostro).
  */
 
 const CLAMP = { extrapolateLeft: "clamp", extrapolateRight: "clamp" } as const;
 
-const OX = 540;
-const OY = 960;
+const FLOOR_Y = 1490;
 
-/** Manos necróticas alzadas del paciente (world, floorY 1520 scale 1.55). */
-const HANDS = { x: 540, y: 1115 };
-/** Rostro mutante del paciente (world). */
-const FACE = { x: 540, y: 940 };
+/** Escenario vectorial: sala de aislamiento hospitalario. */
+const IsolationRoom: React.FC<{ fluo: number }> = ({ fluo }) => (
+  <svg
+    width="1080"
+    height="1920"
+    viewBox="0 0 1080 1920"
+    style={{ position: "absolute", inset: 0 }}
+  >
+    <defs>
+      <linearGradient id="s5-wall" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stopColor="#0D1E21" />
+        <stop offset="100%" stopColor="#163033" />
+      </linearGradient>
+      <linearGradient id="s5-floor" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stopColor="#132629" />
+        <stop offset="100%" stopColor="#0A1214" />
+      </linearGradient>
+      <linearGradient id="s5-window" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stopColor="#A8C2E0" stopOpacity="0.3" />
+        <stop offset="100%" stopColor="#7E96B8" stopOpacity="0.08" />
+      </linearGradient>
+    </defs>
 
-const MIST = Array.from({ length: 20 }, (_, i) => ({
-  x: random(i * 3 + 1) * 1080,
-  y0: 500 + random(i * 7 + 2) * 900,
-  r: 40 + random(i * 5 + 3) * 120,
-  speed: 0.03 + random(i * 9 + 4) * 0.08,
-  phase: random(i * 13 + 5) * 1600,
-}));
+    {/* Paredes verde clínico */}
+    <rect x="0" y="0" width="1080" height="1490" fill="url(#s5-wall)" />
 
-/** Parpadeo realista determinista del tubo fluorescente (2 momentos clave). */
-const tubeFlicker = (frame: number): number => {
-  const dip1 = interpolate(frame, [105, 112, 118, 126], [1, 0.42, 0.48, 1], {
-    ...CLAMP,
-  });
-  const dip2 = interpolate(frame, [318, 325, 332, 340], [1, 0.38, 0.44, 1], {
-    ...CLAMP,
-  });
-  const base =
-    0.9 +
-    0.06 * Math.sin(frame * 0.7) +
-    (random(Math.floor(frame / 7) * 3 + 1) - 0.5) * 0.05;
-  return Math.min(1, Math.max(0.3, base * dip1 * dip2));
-};
+    {/* Ventanal de observación (fondo, con reflejo oblicuo) */}
+    <rect x="740" y="500" width="250" height="360" rx="8" fill="#05070C" stroke="#285458" strokeWidth="10" />
+    <rect x="758" y="518" width="214" height="324" fill="url(#s5-window)" />
+    <line x1="768" y1="830" x2="940" y2="530" stroke="#A8C2E0" strokeWidth="10" opacity="0.18" />
+    <line x1="788" y1="830" x2="960" y2="548" stroke="#A8C2E0" strokeWidth="5" opacity="0.12" />
 
-/** Trazo ECG determinista que late y acelera con el bpm. */
-const EcgTrace: React.FC<{
-  bpm: number;
-  color: string;
-  glow: string;
+    {/* Luz fluorescente superior con leve variación de brillo */}
+    <rect x="180" y="236" width="720" height="26" rx="10" fill="#0B1416" stroke="#285458" strokeWidth="2.5" />
+    <rect x="200" y="243" width="680" height="12" rx="6" fill="#DCEBFF" opacity={fluo * 0.5} />
+    <polygon points="300,269 780,269 1080,900 0,900" fill="#DCEBFF" opacity={fluo * 0.05} style={{ mixBlendMode: "screen" }} />
+
+    {/* Cama metálica en perspectiva lateral (izquierda) */}
+    <g>
+      <rect x="150" y="1200" width="18" height="290" fill="#2A3A3E" stroke="#05070C" strokeWidth="2.5" />
+      <rect x="420" y="1200" width="18" height="290" fill="#2A3A3E" stroke="#05070C" strokeWidth="2.5" />
+      <rect x="140" y="1150" width="310" height="26" rx="6" fill="#2A3A3E" stroke="#05070C" strokeWidth="2.5" />
+      <rect x="140" y="1180" width="310" height="34" rx="8" fill="#355B60" stroke="#05070C" strokeWidth="2.5" />
+      <path d="M 150 1160 L 168 1330 M 300 1160 L 318 1330 M 430 1160 L 412 1330" stroke="#285458" strokeWidth="2" opacity="0.5" />
+      <ellipse cx="295" cy="1490" rx="210" ry="16" fill="#020405" opacity="0.5" />
+    </g>
+
+    {/* Suelo estéril */}
+    <rect x="0" y="1490" width="1080" height="430" fill="url(#s5-floor)" />
+    <line x1="0" y1="1490" x2="1080" y2="1490" stroke="#285458" strokeWidth="2" opacity="0.4" />
+    {[0, 1, 2].map((i) => (
+      <line key={i} x1="0" y1={1600 + i * 120} x2="1080" y2={1600 + i * 120} stroke="#0A1214" strokeWidth="2" opacity="0.5" />
+    ))}
+  </svg>
+);
+
+/** Etiqueta clínica con línea guía hasta un punto del cuerpo. */
+const ClinicalLabel: React.FC<{
+  label: string;
+  sub?: string;
+  top: number;
+  target: { x: number; y: number };
   opacity: number;
-}> = ({ bpm, color, glow, opacity }) => {
-  const frame = useCurrentFrame();
-  const W = 620;
-  const H = 120;
-  const speed = 30 + bpm * 1.2;
-  const period = W / 2.2;
-  const pts: string[] = [];
-  for (let x = 0; x <= W; x += 6) {
-    const phase = (((x - frame * speed) % period) + period) % period;
-    const qrs = Math.exp(-Math.pow((phase - period * 0.52) / 9, 2)) * -62;
-    const pwave = Math.exp(-Math.pow((phase - period * 0.22) / 20, 2)) * 16;
-    const t = Math.exp(-Math.pow((phase - period * 0.72) / 26, 2)) * 10;
-    const y = H * 0.5 + qrs + pwave + t;
-    pts.push(`${x.toFixed(0)},${y.toFixed(1)}`);
-  }
-  return (
-    <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ opacity }}>
-      <line
-        x1="0"
-        y1={H * 0.5}
-        x2={W}
-        y2={H * 0.5}
-        stroke="rgba(242,239,233,0.18)"
-        strokeWidth="1"
-      />
-      <polyline
-        points={pts.join(" ")}
-        fill="none"
-        stroke={color}
-        strokeWidth="2.2"
-        style={{ filter: `drop-shadow(0 0 6px ${glow})` }}
-      />
+  accent: string;
+}> = ({ label, sub, top, target, opacity, accent }) => (
+  <div style={{ opacity, pointerEvents: "none" }}>
+    <svg width="100%" height="100%" viewBox="0 0 1080 1920" style={{ position: "absolute", inset: 0 }}>
+      <line x1={250} y1={top + 26} x2={target.x} y2={target.y} stroke={accent} strokeWidth="1.5" opacity="0.55" />
+      <circle cx={target.x} cy={target.y} r="5" fill={accent} opacity="0.85" />
     </svg>
-  );
-};
-
-/** Insignia vectorial QUARANTINE WARD // BIO-PARASITE. */
-const BiohazardInsignia: React.FC<{ opacity: number; scale: number }> = ({
-  opacity,
-  scale,
-}) => (
-  <SafeCentered top={560} zIndex={8}>
-    <div style={{ opacity, transform: `scale(${scale})`, display: "inline-block" }}>
-      <svg width="120" height="120" viewBox="0 0 120 120" style={{ display: "block", margin: "0 auto" }}>
-        <circle cx="60" cy="60" r="54" fill="rgba(4,5,7,0.5)" stroke="#22D3EE" strokeWidth="3" />
-        <circle cx="60" cy="60" r="30" fill="none" stroke="#22D3EE" strokeWidth="2.5" opacity="0.9" />
-        <circle cx="60" cy="60" r="9" fill="#DC2626" />
-        {[0, 1, 2].map((k) => {
-          const a = (k * 120 - 90) * (Math.PI / 180);
-          const cx = 60 + Math.cos(a) * 30;
-          const cy = 60 + Math.sin(a) * 30;
-          return (
-            <circle key={k} cx={cx} cy={cy} r="11" fill="none" stroke="#22D3EE" strokeWidth="2.5" />
-          );
-        })}
-      </svg>
+    <div style={{ position: "absolute", left: 64, top, textAlign: "left" }}>
       <div
         style={{
-          marginTop: 10,
           fontFamily: FONT_MONO,
-          fontWeight: 700,
-          fontSize: 20,
-          letterSpacing: 3,
-          color: "#22D3EE",
-          textShadow: "0 0 14px rgba(34,211,238,0.5)",
+          fontWeight: 800,
+          fontSize: 26,
+          letterSpacing: 2,
+          color: "#F2EFE9",
+          textShadow: "0 2px 10px rgba(0,0,0,0.9)",
         }}
       >
-        QUARANTINE WARD <span style={{ color: "#DC2626" }}>//</span> BIO-PARASITE
+        {label}
       </div>
-    </div>
-  </SafeCentered>
-);
-
-/** Sello clínico estampado. */
-const ClinicalStamp: React.FC<{
-  text: string;
-  top: number;
-  color?: string;
-  scale: number;
-  opacity: number;
-  rotate?: number;
-}> = ({ text, top, color = "#F2EFE9", scale, opacity, rotate = -4 }) => (
-  <SafeCentered top={top} zIndex={8}>
-    <div
-      style={{
-        display: "inline-block",
-        transform: `rotate(${rotate}deg) scale(${scale})`,
-        opacity,
-        fontFamily: FONT_MONO,
-        fontWeight: 800,
-        letterSpacing: 3,
-        fontSize: 30,
-        color,
-        border: `3px solid ${color}`,
-        borderRadius: 8,
-        padding: "12px 24px",
-        background: "rgba(4,5,7,0.45)",
-        boxShadow: `0 0 30px ${color}44`,
-        whiteSpace: "nowrap",
-      }}
-    >
-      {text}
-    </div>
-  </SafeCentered>
-);
-
-/** Lupa clínica translúcida (interior semitransparente) + badges arriba. */
-const ClinicalLoupe: React.FC<{
-  x: number;
-  y: number;
-  r: number;
-  opacity: number;
-  progress: number;
-}> = ({ x, y, r, opacity, progress }) => (
-  <div
-    style={{
-      position: "absolute",
-      left: x - r,
-      top: y - r,
-      width: r * 2,
-      height: r * 2,
-      opacity,
-      pointerEvents: "none",
-    }}
-  >
-    {/* Interior translúcido (los dedos vectoriales mutan SIEMPRE a la vista) */}
-    <div
-      style={{
-        position: "absolute",
-        inset: 0,
-        borderRadius: "50%",
-        overflow: "hidden",
-        background:
-          "radial-gradient(circle, rgba(34,211,238,0.10) 0%, rgba(6,24,34,0.26) 100%)",
-        boxShadow: "inset 0 0 30px rgba(34,211,238,0.16)",
-      }}
-    >
-      <svg width="100%" height="100%" viewBox="0 0 200 200">
-        <defs>
-          <radialGradient id="loupe-xray" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="#22D3EE" stopOpacity="0.16" />
-            <stop offset="100%" stopColor="#22D3EE" stopOpacity="0" />
-          </radialGradient>
-        </defs>
-        <circle cx="100" cy="100" r="96" fill="url(#loupe-xray)" />
-        {/* Guías de medición ósea (siguen los dedos sin taparlos) */}
-        {[0, 1, 2].map((k) => {
-          const len = 18 + progress * 34;
-          const yBase = 84 + k * 22;
-          const ang = -18 + k * 18;
-          const x0 = 60 + k * 4;
-          return (
-            <g
-              key={k}
-              transform={`rotate(${ang} ${x0} ${yBase})`}
-              stroke="#7DD3FC"
-              strokeWidth="1.5"
-              opacity="0.65"
-              fill="none"
-            >
-              <line x1={x0} y1={yBase - 4} x2={x0 + len} y2={yBase - 4} />
-              <line x1={x0} y1={yBase + 4} x2={x0 + len} y2={yBase + 4} />
-              {[0.25, 0.5, 0.75].map((f) => (
-                <line
-                  key={f}
-                  x1={x0 + len * f}
-                  y1={yBase - 5}
-                  x2={x0 + len * f}
-                  y2={yBase + 5}
-                />
-              ))}
-            </g>
-          );
-        })}
-        {/* Retícula analítica fina cian/roja */}
-        <circle cx="100" cy="100" r="78" fill="none" stroke="#22D3EE" strokeWidth="1.5" opacity="0.65" />
-        <circle cx="100" cy="100" r="58" fill="none" stroke="#DC2626" strokeWidth="1.5" strokeDasharray="4 4" opacity="0.65" />
-        <line x1="100" y1="8" x2="100" y2="192" stroke="#22D3EE" strokeWidth="1" opacity="0.5" />
-        <line x1="8" y1="100" x2="192" y2="100" stroke="#22D3EE" strokeWidth="1" opacity="0.5" />
-      </svg>
-    </div>
-    {/* Anillo metálico */}
-    <div
-      style={{
-        position: "absolute",
-        inset: 0,
-        borderRadius: "50%",
-        border: "5px solid rgba(34,211,238,0.55)",
-        boxShadow:
-          "0 0 24px rgba(34,211,238,0.35), inset 0 0 8px rgba(0,0,0,0.5)",
-      }}
-    />
-    {/* Reflejo de cristal */}
-    <div
-      style={{
-        position: "absolute",
-        top: r * 0.14,
-        left: r * 0.16,
-        width: r * 0.5,
-        height: r * 0.28,
-        borderRadius: "50%",
-        background:
-          "linear-gradient(135deg, rgba(255,255,255,0.35), rgba(255,255,255,0.03))",
-        transform: "rotate(-24deg)",
-      }}
-    />
-    {/* Badges de alto contraste (SIEMPRE encima de la lupa → sobre y=1180) */}
-    <div
-      style={{
-        position: "absolute",
-        left: "50%",
-        top: -r - 24,
-        transform: "translateX(-50%)",
-        fontFamily: FONT_MONO,
-        fontWeight: 700,
-        fontSize: 18,
-        letterSpacing: 2,
-        color: "#22D3EE",
-        background: "rgba(4,5,7,0.82)",
-        border: "1px solid rgba(34,211,238,0.7)",
-        borderRadius: 6,
-        padding: "6px 14px",
-        whiteSpace: "nowrap",
-        textShadow: "0 2px 8px rgba(0,0,0,0.9)",
-      }}
-    >
-      NECROSIS DÉRMICA
-    </div>
-    <div
-      style={{
-        position: "absolute",
-        left: "50%",
-        top: -r - 66,
-        transform: "translateX(-50%)",
-        fontFamily: FONT_MONO,
-        fontWeight: 700,
-        fontSize: 18,
-        letterSpacing: 2,
-        color: "#DC2626",
-        background: "rgba(4,5,7,0.82)",
-        border: "1px solid rgba(220,38,38,0.7)",
-        borderRadius: 6,
-        padding: "6px 14px",
-        whiteSpace: "nowrap",
-        textShadow: "0 2px 8px rgba(0,0,0,0.9)",
-      }}
-    >
-      ELONGACIÓN ÓSEA
+      {sub ? (
+        <div
+          style={{
+            marginTop: 2,
+            fontFamily: FONT_MONO,
+            fontWeight: 600,
+            fontSize: 16,
+            letterSpacing: 2,
+            color: accent,
+            opacity: 0.9,
+          }}
+        >
+          {sub}
+        </div>
+      ) : null}
     </div>
   </div>
 );
 
 export const Scene5ItalyParasite: React.FC = () => {
   const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
 
-  // --- Coreografía de cámara en 4 micro-beats -------------------------
-  let s: number;
-  let px: number;
-  let py: number;
-
-  if (frame < 105) {
-    s = interpolate(frame, [0, 105], [1, 1.12], {
-      easing: Easing.out(Easing.cubic),
-      ...CLAMP,
-    });
-    px = OX;
-    py = OY;
-  } else if (frame < 210) {
-    s = interpolate(frame, [105, 210], [1.12, 1.25], {
-      easing: Easing.inOut(Easing.cubic),
-      ...CLAMP,
-    });
-    px = OX;
-    py = 980;
-  } else if (frame < 315) {
-    s = interpolate(frame, [210, 315], [1.25, 1.65], {
-      easing: Easing.inOut(Easing.cubic),
-      ...CLAMP,
-    });
-    px = OX;
-    py = interpolate(frame, [210, 315], [980, HANDS.y], {
-      easing: Easing.inOut(Easing.cubic),
-      ...CLAMP,
-    });
-  } else {
-    s = interpolate(frame, [315, 473], [1.65, 2.4], {
-      easing: Easing.inOut(Easing.cubic),
-      ...CLAMP,
-    });
-    px = OX;
-    py = interpolate(frame, [315, 473], [HANDS.y, FACE.y], {
-      easing: Easing.inOut(Easing.cubic),
-      ...CLAMP,
-    });
-  }
-
-  const TX = OX - px * s;
-  const TY = OY - py * s;
-
-  // Posiciones en pantalla de manos y rostro.
-  const handSX = (HANDS.x - px) * s + OX;
-  const handSY = (HANDS.y - py) * s + OY;
-  const faceSX = (FACE.x - px) * s + OX;
-  const faceSY = (FACE.y - py) * s + OY;
-
-  // --- Progresión de mutación 0 → 0.35 → 0.78 → 1.0 -------------------
-  const mutation = interpolate(
-    frame,
-    [0, 160, 315, 440],
-    [0, 0.35, 0.78, 1],
-    { ...CLAMP }
-  );
-  // Espasmos crecientes hasta 0.85 en la transformación final.
-  const spasm = interpolate(
-    frame,
-    [0, 160, 315, 440],
-    [0.02, 0.2, 0.55, 0.85],
-    { ...CLAMP }
-  );
-
-  // --- Ventanas de micro-beats ---
-  const mb1 = interpolate(frame, [0, 10, 96, 105], [0, 1, 1, 0], { ...CLAMP });
-  const mb2 = interpolate(frame, [105, 115, 200, 210], [0, 1, 1, 0], { ...CLAMP });
-  const mb3 = interpolate(frame, [210, 220, 306, 315], [0, 1, 1, 0], { ...CLAMP });
-  const mb4 = interpolate(frame, [315, 325], [0, 1], { ...CLAMP });
-
-  const bpm = interpolate(frame, [105, 315], [70, 150], { ...CLAMP });
-
-  const stamp1 = spring({
-    frame: frame - 14,
-    fps,
-    config: { damping: 13, stiffness: 160, mass: 0.7 },
-  });
-  const stamp2 = spring({
-    frame: frame - 118,
-    fps,
-    config: { damping: 13, stiffness: 160, mass: 0.7 },
-  });
-
-  const xrayProgress = interpolate(frame, [220, 306], [0, 1], {
+  // Mutación progresiva limpia: 0 (local 40) → 1 (local 420).
+  const mut = interpolate(frame, [40, 420], [0, 1], {
     easing: Easing.inOut(Easing.cubic),
     ...CLAMP,
   });
+  const emotion = frame < 300 ? "startled" : "panic";
 
-  const flicker = tubeFlicker(frame);
+  // BPM sube suavemente de 82 a 134.
+  const bpm = Math.round(
+    interpolate(frame, [40, 440], [82, 134], {
+      easing: Easing.inOut(Easing.cubic),
+      ...CLAMP,
+    })
+  );
 
-  // Pulso carmesí del contador MUTACIÓN final (315–473).
-  const finalPulse = mb4 * (0.5 + 0.5 * Math.sin(frame * 0.3));
+  // Cámara: establecimiento (0–335) → zoom cinematográfico al rostro (335–473).
+  let scale: number;
+  let fx: number;
+  let fy: number;
+  if (frame <= 335) {
+    scale = 1;
+    fx = 540;
+    fy = 960;
+  } else {
+    const k = interpolate(frame, [335, 473], [0, 1], {
+      easing: Easing.inOut(Easing.cubic),
+      ...CLAMP,
+    });
+    scale = 1 + 0.95 * k;
+    fx = 540 + (570 - 540) * k;
+    fy = 960 + (1106 - 960) * k;
+  }
+  const ax = 540;
+  const ay = 960;
+  const TX = ax - fx * scale;
+  const TY = ay - fy * scale;
+  const toScreen = (wx: number, wy: number) => ({
+    x: (wx - fx) * scale + ax,
+    y: (wy - fy) * scale + ay,
+  });
+
+  // Paciente de cuerpo entero parado firmemente sobre floorY = 1490.
+  // (offset de plantas = width * (600/360) = 500 px).
+  const PAT = { left: 420, top: FLOOR_Y - 500, width: 300 };
+  const s = PAT.width / 360;
+  const armWorld = { x: PAT.left + (180 - 46) * s, y: PAT.top + 236 * s };
+  const handWorld = { x: PAT.left + (180 - 40) * s, y: PAT.top + 356 * s };
+  const faceWorld = { x: PAT.left + 180 * s, y: PAT.top + 134 * s };
+
+  const armScreen = toScreen(armWorld.x, armWorld.y);
+  const handScreen = toScreen(handWorld.x, handWorld.y);
+  const faceScreen = toScreen(faceWorld.x, faceWorld.y);
+
+  // Micro-beats clínicos.
+  const mbNec = interpolate(frame, [210, 222, 258, 270], [0, 1, 1, 0], { ...CLAMP });
+  const mbElo = interpolate(frame, [265, 277, 323, 335], [0, 1, 1, 0], { ...CLAMP });
+  const mbEye = interpolate(frame, [335, 350], [0, 1], { ...CLAMP });
+
+  // Luz fluorescente con leve variación (sin parpadeo estridente).
+  const fluo = 0.82 + 0.1 * Math.sin(frame * 0.05);
 
   return (
     <AbsoluteFill style={{ overflow: "hidden", backgroundColor: "#040507" }}>
@@ -421,178 +202,75 @@ export const Scene5ItalyParasite: React.FC = () => {
         style={{
           position: "absolute",
           inset: 0,
-          transform: `translate(${TX.toFixed(2)}px, ${TY.toFixed(
-            2
-          )}px) scale(${s.toFixed(4)})`,
+          transform: `translate(${TX.toFixed(2)}px, ${TY.toFixed(2)}px) scale(${scale.toFixed(4)})`,
           transformOrigin: "0 0",
         }}
       >
-        {/* 1. Background clínico */}
-        <div style={{ position: "absolute", inset: 0, overflow: "hidden" }}>
-          <Img
-            src={staticFile("backgrounds/bg_s5.png")}
-            style={{
-              position: "absolute",
-              width: "112%",
-              height: "112%",
-              left: "-6%",
-              top: "-6%",
-              objectFit: "cover",
-            }}
-          />
-        </div>
-
-        {/* 2. Tubo fluorescente superior parpadeante */}
-        <div
+        <IsolationRoom fluo={fluo} />
+        <HumanBase
+          variant="patient"
+          facing="right"
+          rimColor="#5EEAD4"
+          mutationProgress={mut}
+          emotion={emotion}
+          idPrefix="s5-patient"
           style={{
             position: "absolute",
-            top: -40,
-            left: 0,
-            right: 0,
-            height: 260,
-            background:
-              "radial-gradient(ellipse at 50% 0%, rgba(34,211,238,0.35), transparent 70%)",
-            mixBlendMode: "screen",
-            opacity: flicker,
-            pointerEvents: "none",
+            left: PAT.left,
+            top: PAT.top,
+            width: PAT.width,
+            height: (PAT.width * 640) / 360,
           }}
         />
-
-        {/* 3. Niebla estéril verdosa/cian */}
-        {MIST.map((m, i) => {
-          const y = m.y0 - ((frame * m.speed + m.phase) % 1400);
-          const x = m.x + Math.sin(frame * 0.01 + i * 1.1) * 40;
-          return (
-            <div
-              key={i}
-              style={{
-                position: "absolute",
-                top: y,
-                left: x,
-                width: m.r * 2,
-                height: m.r * 0.6,
-                borderRadius: "50%",
-                background:
-                  "radial-gradient(ellipse, rgba(34,211,238,0.08), transparent 70%)",
-                filter: "blur(16px)",
-              }}
-            />
-          );
-        })}
-
-        {/* 4. Paciente mutando de cuerpo entero */}
-        <PatientVictimCharacter
-          x={540}
-          floorY={1520}
-          scale={1.55}
-          mutationProgress={mutation}
-          spasmIntensity={spasm}
-          lookTarget={{ x: 0.1, y: -0.15 }}
-          rimColor="#22D3EE"
-        />
       </div>
 
-      {/* --- Micro-beat 1: RETAKE MODERNO + ECG --- */}
-      <div style={{ opacity: mb1, pointerEvents: "none" }}>
-        <ClinicalStamp
-          text="RETAKE MODERNO // BIO-HORROR"
-          top={340}
-          color="#F2EFE9"
-          scale={stamp1}
-          opacity={mb1}
-        />
-        <SafeCentered top={760} zIndex={6}>
-          <EcgTrace bpm={70} color="#22D3EE" glow="#22D3EE" opacity={mb1 * 0.9} />
-        </SafeCentered>
+      {/* Expediente clínico ITALIA · 2010 en zona segura superior */}
+      <div
+        style={{
+          position: "absolute",
+          top: 355,
+          left: 0,
+          right: 0,
+          display: "flex",
+          justifyContent: "center",
+        }}
+      >
+        <ClinicalDossier2010 bpm={bpm} localFrame={frame} style={{ width: 420, height: 130 }} />
       </div>
 
-      {/* --- Micro-beat 2: ITALIA — 2010 + insignia --- */}
-      <div style={{ opacity: mb2, pointerEvents: "none" }}>
-        <ClinicalStamp
-          text="ITALIA — 2010"
-          top={360}
-          color="#FDE047"
-          scale={stamp2}
-          opacity={mb2}
-        />
-        <BiohazardInsignia opacity={mb2} scale={stamp2} />
-        <SafeCentered top={800} zIndex={6}>
-          <EcgTrace bpm={bpm} color="#22D3EE" glow="#22D3EE" opacity={mb2 * 0.9} />
-        </SafeCentered>
-      </div>
-
-      {/* --- Micro-beat 3: lupa clínica sobre manos --- */}
-      <ClinicalLoupe
-        x={handSX}
-        y={handSY}
-        r={140}
-        opacity={mb3}
-        progress={xrayProgress}
+      {/* Micro-beats clínicos minimalistas */}
+      <ClinicalLabel
+        label="NECROSIS"
+        sub="MORDIDA · PIEL"
+        top={560}
+        target={armScreen}
+        opacity={mbNec}
+        accent="#5EEAD4"
+      />
+      <ClinicalLabel
+        label="ELONGACIÓN ÓSEA"
+        sub="MANOS OSCURECIDAS"
+        top={660}
+        target={handScreen}
+        opacity={mbElo}
+        accent="#5EEAD4"
+      />
+      <ClinicalLabel
+        label="OJOS NEGROS · 100%"
+        sub="MUTACIÓN COMPLETA"
+        top={760}
+        target={faceScreen}
+        opacity={mbEye}
+        accent="#DC2626"
       />
 
-      {/* --- Micro-beat 4: contador MUTACIÓN 100% + retícula facial --- */}
-      <div style={{ opacity: mb4, pointerEvents: "none" }}>
-        <SafeCentered top={340} zIndex={8}>
-          <EcgTrace
-            bpm={150}
-            color="#DC2626"
-            glow="#DC2626"
-            opacity={finalPulse}
-          />
-        </SafeCentered>
-        <SafeCentered top={500} zIndex={8}>
-          <div
-            style={{
-              display: "inline-block",
-              opacity: finalPulse,
-              fontFamily: FONT_MONO,
-              fontWeight: 800,
-              letterSpacing: 4,
-              fontSize: 26,
-              color: "#DC2626",
-              textShadow: "0 0 20px rgba(220,38,38,0.6)",
-              background: "rgba(4,5,7,0.5)",
-              padding: "10px 24px",
-              borderRadius: 8,
-              border: "1px solid rgba(220,38,38,0.5)",
-            }}
-          >
-            MUTACIÓN: <span style={{ color: "#F2EFE9" }}>100%</span>
-          </div>
-        </SafeCentered>
-      </div>
-
-      {/* Retícula clínica final sobre el rostro mutante */}
-      {mb4 > 0.01 ? (
-        <div
-          style={{
-            position: "absolute",
-            left: faceSX - 170,
-            top: faceSY - 170,
-            width: 340,
-            height: 340,
-            opacity: mb4,
-            pointerEvents: "none",
-          }}
-        >
-          <svg width="340" height="340" viewBox="0 0 340 340">
-            <circle cx="170" cy="170" r="150" fill="none" stroke="#DC2626" strokeWidth="2" opacity="0.8" />
-            <circle cx="170" cy="170" r="110" fill="none" stroke="#22D3EE" strokeWidth="1.4" strokeDasharray="4 4" opacity="0.7" />
-            {[0, 45, 90, 135, 180, 225, 270, 315].map((a) => (
-              <line
-                key={a}
-                x1="170"
-                y1="22"
-                x2="170"
-                y2="60"
-                stroke="#DC2626"
-                strokeWidth="2.6"
-                transform={`rotate(${a} 170 170)`}
-              />
-            ))}
-          </svg>
-        </div>
-      ) : null}
+      {/* Anclaje de la escena: oscurecimiento inferior limpio */}
+      <AbsoluteFill
+        style={{
+          background:
+            "linear-gradient(180deg, transparent 55%, rgba(4,5,7,0.55) 100%)",
+        }}
+      />
     </AbsoluteFill>
   );
 };

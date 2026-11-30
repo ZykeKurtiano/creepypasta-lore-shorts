@@ -2,13 +2,13 @@ import React from "react";
 import { AbsoluteFill, Easing, interpolate, useCurrentFrame } from "remotion";
 
 /**
- * SceneTransitions — Transiciones ancladas a objetos del Estándar v8
- * sincronizadas con SCENES (frames globales):
- *  - 177  (Scene 1→2): Barrido de Franjas Negras (Media Blackout) → 169–187.
- *  - 853  (Scene 2→3): Page-Flip Match-Cut (sombra de hoja + luna fría) → 845–863.
- *  - 1089 (Scene 3→4): Claw-Swipe Wipe (3 zarpazos con filo carmesí) → 1081–1099.
- *  - 1605 (Scene 4→5): Waveform Dive-Through (anillos + destello cian) → 1595–1617.
- *  - 2078 (Scene 5→6): División Diagonal Luminosa (blanco/carmesí/cian) → 2070–2090.
+ * SceneTransitions — Transiciones ancladas a objetos del Estándar v10
+ * (CERO SHAKE) sincronizadas con SCENES (frames globales):
+ *  - 177  (Scene 1→2): Barrido limpio de franjas negras (Media Blackout) → 169–185.
+ *  - 853  (Scene 2→3): Page-Flip shadow glow suave → 845–861.
+ *  - 1089 (Scene 3→4): Barrido limpio de sombra diagonal oscura → 1081–1097.
+ *  - 1605 (Scene 4→5): Waveform Dive radial limpio → 1597–1615.
+ *  - 2078 (Scene 5→6): Divisor diagonal limpio (azul nocturno vs. verde clínico) → 2070–2088.
  */
 
 const CLAMP = { extrapolateLeft: "clamp", extrapolateRight: "clamp" } as const;
@@ -22,7 +22,6 @@ const MediaBlackout: React.FC<{ from: number; to: number }> = ({ from, to }) => 
   if (t <= 0 || t >= 1) {
     return null;
   }
-  // Cierra (0 → 1) y abre (1 → 0) hacia el archivo de 2003.
   const cover = interpolate(t, [0, 0.5, 1], [0, 1, 0], { ...CLAMP });
 
   return (
@@ -51,93 +50,6 @@ const MediaBlackout: React.FC<{ from: number; to: number }> = ({ from, to }) => 
   );
 };
 
-/** Barrido con garras (Claw-Swipe) con filo carmesí opcional. */
-const ClawSwipe: React.FC<{
-  from: number;
-  to: number;
-  direction?: "trbl" | "tlbr";
-  crimson?: boolean;
-}> = ({ from, to, direction = "trbl", crimson = false }) => {
-  const frame = useCurrentFrame();
-  const mid = (from + to) / 2;
-  const t = interpolate(frame, [from, to], [0, 1], { ...CLAMP });
-  if (t <= 0 || t >= 1) {
-    return null;
-  }
-  const burst = interpolate(frame, [from, mid, to], [0, 1, 0], { ...CLAMP });
-  const ltr = direction === "tlbr";
-
-  return (
-    <AbsoluteFill style={{ overflow: "hidden" }}>
-      {/* Ráfaga de sombra rápida */}
-      <div
-        style={{
-          position: "absolute",
-          inset: 0,
-          background:
-            "radial-gradient(circle at 50% 55%, transparent 25%, rgba(2,3,5,0.7) 100%)",
-          opacity: burst * 0.55,
-        }}
-      />
-      {/* Destello carmesí opcional */}
-      {crimson ? (
-        <AbsoluteFill
-          style={{
-            background: "#7F1D1D",
-            opacity: burst * 0.6,
-            mixBlendMode: "screen",
-          }}
-        />
-      ) : null}
-      <svg
-        width="100%"
-        height="100%"
-        viewBox="0 0 1080 1920"
-        style={{ position: "absolute", inset: 0 }}
-      >
-        {[0, 1, 2].map((k) => {
-          const sweep = t * 2130;
-          const x0 = ltr ? 60 + k * 120 : 1020 - k * 120;
-          const y0 = -140 - k * 60 + sweep;
-          const x1 = x0 + (ltr ? 620 : -620) - k * 50;
-          const y1 = y0 + 760 + k * 80;
-          const o = interpolate(
-            t,
-            [0 + k * 0.14, 0.35 + k * 0.14, 1],
-            [0, 1, 1],
-            { ...CLAMP }
-          );
-          return (
-            <g key={k} opacity={o}>
-              <line
-                x1={x0}
-                y1={y0}
-                x2={x1}
-                y2={y1}
-                stroke="#020305"
-                strokeWidth={36 - k * 7}
-                strokeLinecap="round"
-                style={{ filter: "blur(3px)" }}
-              />
-              <line
-                x1={x0}
-                y1={y0}
-                x2={x1}
-                y2={y1}
-                stroke="#DC2626"
-                strokeWidth={7 - k * 1.4}
-                strokeLinecap="round"
-                opacity={0.9}
-                style={{ filter: "blur(0.6px)" }}
-              />
-            </g>
-          );
-        })}
-      </svg>
-    </AbsoluteFill>
-  );
-};
-
 /** Page-Flip Match-Cut: sombra vertical de hoja girando + destello de luna. */
 const PageFlip: React.FC<{ from: number; to: number }> = ({ from, to }) => {
   const frame = useCurrentFrame();
@@ -151,7 +63,6 @@ const PageFlip: React.FC<{ from: number; to: number }> = ({ from, to }) => {
 
   return (
     <AbsoluteFill style={{ overflow: "hidden" }}>
-      {/* Sombra vertical de la hoja girando */}
       <div
         style={{
           position: "absolute",
@@ -164,7 +75,6 @@ const PageFlip: React.FC<{ from: number; to: number }> = ({ from, to }) => {
           filter: "blur(10px)",
         }}
       />
-      {/* Destello frío de luna */}
       <div
         style={{
           position: "absolute",
@@ -174,6 +84,48 @@ const PageFlip: React.FC<{ from: number; to: number }> = ({ from, to }) => {
           mixBlendMode: "screen",
         }}
       />
+    </AbsoluteFill>
+  );
+};
+
+/** Barrido limpio de sombra diagonal oscura (Scene 3→4). */
+const DiagonalShadowSweep: React.FC<{ from: number; to: number }> = ({ from, to }) => {
+  const frame = useCurrentFrame();
+  const t = interpolate(frame, [from, to], [0, 1], { ...CLAMP });
+  if (t <= 0 || t >= 1) {
+    return null;
+  }
+  const x = interpolate(t, [0, 1], [-900, 1980], {
+    easing: Easing.inOut(Easing.cubic),
+  });
+
+  return (
+    <AbsoluteFill style={{ overflow: "hidden" }}>
+      <svg
+        width="100%"
+        height="100%"
+        viewBox="0 0 1080 1920"
+        style={{ position: "absolute", inset: 0 }}
+      >
+        <line
+          x1={x}
+          y1={-100}
+          x2={x - 700}
+          y2={2020}
+          stroke="#020305"
+          strokeWidth="380"
+          style={{ filter: "blur(60px)" }}
+        />
+        <line
+          x1={x}
+          y1={-100}
+          x2={x - 700}
+          y2={2020}
+          stroke="#020305"
+          strokeWidth="70"
+          style={{ filter: "blur(18px)" }}
+        />
+      </svg>
     </AbsoluteFill>
   );
 };
@@ -190,7 +142,6 @@ const WaveformDive: React.FC<{ from: number; to: number }> = ({ from, to }) => {
 
   return (
     <AbsoluteFill style={{ overflow: "hidden" }}>
-      {/* Flash clínico frío */}
       <div
         style={{
           position: "absolute",
@@ -228,7 +179,6 @@ const WaveformDive: React.FC<{ from: number; to: number }> = ({ from, to }) => {
           />
         );
       })}
-      {/* Núcleo luminoso central */}
       <div
         style={{
           position: "absolute",
@@ -247,7 +197,7 @@ const WaveformDive: React.FC<{ from: number; to: number }> = ({ from, to }) => {
   );
 };
 
-/** División Diagonal Luminosa: haz blanco-carmesí-cian + destello de contraste. */
+/** Divisor diagonal limpio: azul nocturno vs. verde clínico (Scene 5→6). */
 const DiagonalSplit: React.FC<{ from: number; to: number }> = ({ from, to }) => {
   const frame = useCurrentFrame();
   const mid = (from + to) / 2;
@@ -260,12 +210,11 @@ const DiagonalSplit: React.FC<{ from: number; to: number }> = ({ from, to }) => 
 
   return (
     <AbsoluteFill style={{ overflow: "hidden" }}>
-      {/* Destello de alto contraste */}
       <div
         style={{
           position: "absolute",
           inset: 0,
-          background: "#FFFFFF",
+          background: "#E6F2FF",
           opacity: flash * 0.5,
           mixBlendMode: "screen",
         }}
@@ -281,7 +230,7 @@ const DiagonalSplit: React.FC<{ from: number; to: number }> = ({ from, to }) => 
           y1={-100}
           x2={beamX - 200}
           y2={2020}
-          stroke="#DC2626"
+          stroke="#7E96B8"
           strokeWidth="44"
           opacity={0.5}
           style={{ filter: "blur(20px)" }}
@@ -291,7 +240,7 @@ const DiagonalSplit: React.FC<{ from: number; to: number }> = ({ from, to }) => 
           y1={-100}
           x2={beamX - 200}
           y2={2020}
-          stroke="#22D3EE"
+          stroke="#2DD4BF"
           strokeWidth="44"
           opacity={0.5}
           style={{ filter: "blur(20px)" }}
@@ -301,7 +250,7 @@ const DiagonalSplit: React.FC<{ from: number; to: number }> = ({ from, to }) => 
           y1={-100}
           x2={beamX - 200}
           y2={2020}
-          stroke="#FFFFFF"
+          stroke="#F2EFE9"
           strokeWidth="10"
           opacity={0.92}
           style={{ filter: "blur(2px)" }}
@@ -314,11 +263,11 @@ const DiagonalSplit: React.FC<{ from: number; to: number }> = ({ from, to }) => 
 export const SceneTransitions: React.FC = () => {
   return (
     <AbsoluteFill style={{ zIndex: 20, pointerEvents: "none" }}>
-      <MediaBlackout from={169} to={187} />
-      <PageFlip from={845} to={863} />
-      <ClawSwipe from={1081} to={1099} direction="trbl" crimson />
-      <WaveformDive from={1595} to={1617} />
-      <DiagonalSplit from={2070} to={2090} />
+      <MediaBlackout from={169} to={185} />
+      <PageFlip from={845} to={861} />
+      <DiagonalShadowSweep from={1081} to={1097} />
+      <WaveformDive from={1597} to={1615} />
+      <DiagonalSplit from={2070} to={2088} />
     </AbsoluteFill>
   );
 };

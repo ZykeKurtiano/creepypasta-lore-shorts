@@ -1,81 +1,50 @@
 import React from "react";
-import {
-  AbsoluteFill,
-  interpolate,
-  useCurrentFrame,
-} from "remotion";
+import { AbsoluteFill, useCurrentFrame } from "remotion";
 import { FONT_MONO } from "./SafeZone";
 
 /**
- * VhsPostProcess — Post-procesado analógico estilo cinta VHS:
- *  - grano de película ULTRA-fino y sutil (SVG feTurbulence fractalNoise,
- *    animado por seed determinista, opacity 0.055 — jamás lava los negros),
- *  - líneas de escaneo estrictamente horizontales (opacity 0.075,
- *    sin moiré vertical),
- *  - viñeta radial limpia en bordes,
- *  - aberración cromática SOLO en picos de tensión (cortes y flashes),
- *  - HUD diegético mínimo (● REC + timecode) dentro de la zona segura.
+ * VhsPostProcess — Post-procesado analógico estilo cinta VHS (Estándar v10):
+ *  - grano de película ULTRA-fino y ESTÁTICO (SVG feTurbulence con seed fijo
+ *    17, opacity 0.035 — jamás lava los negros ni parpadea),
+ *  - líneas de escaneo estrictamente horizontales (opacity 0.04, sin moiré),
+ *  - viñeta radial nocturna limpia en bordes,
+ *  - HUD diegético mínimo (● REC + timecode + SP // THE RAKE) en zona segura.
+ *
+ * CERO SCREEN SHAKE: no hay translate/rotate de temblor, ni banda rodante,
+ * ni aberración cromática agresiva. Todo movimiento de cámara vive en las
+ * escenas con Easing.inOut(Easing.cubic).
  */
 
-const GrainLayer: React.FC = () => {
-  const frame = useCurrentFrame();
-  return (
-    <svg
-      width="100%"
-      height="100%"
-      style={{ position: "absolute", inset: 0, opacity: 0.055, pointerEvents: "none" }}
-    >
-      <defs>
-        <filter id="vhs-grain" x="0%" y="0%" width="100%" height="100%">
-          <feTurbulence
-            type="fractalNoise"
-            baseFrequency="0.85"
-            numOctaves="2"
-            seed={frame % 97}
-            stitchTiles="stitch"
-            result="noise"
-          />
-          <feColorMatrix in="noise" type="saturate" values="0" />
-        </filter>
-      </defs>
-      <rect x="0" y="0" width="1080" height="1920" filter="url(#vhs-grain)" />
-    </svg>
-  );
-};
+const GRAIN_SEED = 17;
 
-/** Eventos que disparan picos de aberración cromática (The Rake). */
-const CHROMA_EVENTS: Array<{ at: number; strength: number }> = [
-  { at: 177, strength: 1 },
-  { at: 789, strength: 0.8 },
-  { at: 853, strength: 0.8 },
-  { at: 1044, strength: 0.7 },
-  { at: 1089, strength: 1 },
-  { at: 1349, strength: 0.85 },
-  { at: 1495, strength: 0.9 },
-  { at: 1605, strength: 0.9 },
-  { at: 2078, strength: 1 },
-  { at: 2295, strength: 0.7 },
-];
+/** Grano de película estático (seed fijo → patrón idéntico en cada frame). */
+const GrainLayer: React.FC = () => (
+  <svg
+    width="100%"
+    height="100%"
+    style={{ position: "absolute", inset: 0, opacity: 0.035, pointerEvents: "none" }}
+  >
+    <defs>
+      <filter id="vhs-grain" x="0%" y="0%" width="100%" height="100%">
+        <feTurbulence
+          type="fractalNoise"
+          baseFrequency="0.85"
+          numOctaves="2"
+          seed={GRAIN_SEED}
+          stitchTiles="stitch"
+          result="noise"
+        />
+        <feColorMatrix in="noise" type="saturate" values="0" />
+      </filter>
+    </defs>
+    <rect x="0" y="0" width="1080" height="1920" filter="url(#vhs-grain)" />
+  </svg>
+);
 
 const pad = (n: number): string => String(n).padStart(2, "0");
 
 export const VhsPostProcess: React.FC = () => {
   const frame = useCurrentFrame();
-
-  // Intensidad de aberración cromática actual (solo en picos).
-  let chroma = 0;
-  for (const ev of CHROMA_EVENTS) {
-    const d = frame - ev.at;
-    if (d >= 0 && d <= 18) {
-      const s =
-        ev.strength *
-        interpolate(d, [0, 3, 9, 18], [0, 1, 0.55, 0], {
-          extrapolateLeft: "clamp",
-          extrapolateRight: "clamp",
-        });
-      chroma = Math.max(chroma, s);
-    }
-  }
 
   // Timecode HH:MM:SS:FF.
   const totalSec = Math.floor(frame / 30);
@@ -85,91 +54,27 @@ export const VhsPostProcess: React.FC = () => {
   const timecode = `00:00:${pad(mm)}:${pad(ss)}:${pad(ff)}`;
   const recBlink = Math.floor(frame / 9) % 2 === 0 ? 1 : 0.28;
 
-  // Línea de tracking que rueda muy lentamente (sutil).
-  const rollY = (frame * 0.55) % 1920;
-
   return (
     <AbsoluteFill style={{ zIndex: 60, pointerEvents: "none" }}>
-      {/* Grano de película ultra-fino (feTurbulence) */}
+      {/* Grano de película ultra-fino estático (feTurbulence seed fijo) */}
       <GrainLayer />
 
-      {/* Líneas de escaneo horizontales sutiles */}
+      {/* Líneas de escaneo horizontales sutiles (4%) */}
       <AbsoluteFill
         style={{
           background:
             "repeating-linear-gradient(to bottom, rgba(0,0,0,0.3) 0px, rgba(0,0,0,0.3) 1px, transparent 1px, transparent 3px)",
-          opacity: 0.075,
+          opacity: 0.04,
         }}
       />
 
-      {/* Banda de interferencia rodante (muy tenue) */}
-      <div
-        style={{
-          position: "absolute",
-          left: 0,
-          right: 0,
-          top: rollY - 120,
-          height: 120,
-          background:
-            "linear-gradient(to bottom, transparent, rgba(190,220,240,0.035), transparent)",
-        }}
-      />
-
-      {/* Viñeta radial limpia */}
+      {/* Viñeta radial nocturna limpia */}
       <AbsoluteFill
         style={{
           background:
             "radial-gradient(ellipse at center, transparent 52%, rgba(2,3,5,0.5) 86%, rgba(0,0,0,0.92) 100%)",
         }}
       />
-
-      {/* Aberración cromática breve en picos de tensión */}
-      {chroma > 0.01 ? (
-        <AbsoluteFill style={{ mixBlendMode: "screen" }}>
-          <div
-            style={{
-              position: "absolute",
-              top: 0,
-              bottom: 0,
-              left: 0,
-              width: 8 + chroma * 30,
-              background: `rgba(34,211,238,${0.12 + chroma * 0.3})`,
-              boxShadow: `0 0 24px rgba(34,211,238,${chroma * 0.7})`,
-            }}
-          />
-          <div
-            style={{
-              position: "absolute",
-              top: 0,
-              bottom: 0,
-              right: 0,
-              width: 8 + chroma * 30,
-              background: `rgba(244,63,94,${0.12 + chroma * 0.3})`,
-              boxShadow: `0 0 24px rgba(244,63,94,${chroma * 0.7})`,
-            }}
-          />
-          <div
-            style={{
-              position: "absolute",
-              left: 0,
-              right: 0,
-              top: 0,
-              height: 3 + chroma * 5,
-              background: `rgba(34,211,238,${chroma * 0.4})`,
-            }}
-          />
-          <div
-            style={{
-              position: "absolute",
-              left: 0,
-              right: 0,
-              bottom: 0,
-              height: 3 + chroma * 5,
-              background: `rgba(244,63,94,${chroma * 0.4})`,
-            }}
-          />
-        </AbsoluteFill>
-      ) : null}
 
       {/* HUD diegético mínimo: ● REC + timecode (zona segura, top 296) */}
       <div
@@ -200,7 +105,7 @@ export const VhsPostProcess: React.FC = () => {
           <span style={{ color: "#DC2626", opacity: recBlink }}>●</span>
           <span style={{ opacity: 0.75 }}> REC&nbsp;&nbsp;</span>
           <span>{timecode}</span>
-          <span style={{ opacity: 0.55 }}>&nbsp;&nbsp;SP&nbsp;//&nbsp;THE RAKE // ARCHIVE</span>
+          <span style={{ opacity: 0.55 }}>&nbsp;&nbsp;SP&nbsp;//&nbsp;THE RAKE</span>
         </div>
       </div>
     </AbsoluteFill>

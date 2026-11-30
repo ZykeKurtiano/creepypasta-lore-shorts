@@ -2,314 +2,223 @@ import React from "react";
 import {
   AbsoluteFill,
   Easing,
-  Img,
   interpolate,
-  random,
-  staticFile,
   useCurrentFrame,
 } from "remotion";
-import { RakeCharacter } from "../components/characters/RakeCharacter";
-import { PatientVictimCharacter } from "../components/characters/PatientVictimCharacter";
+import { HumanBase } from "../components/stock/HumanBase";
+import { RakeRig } from "../components/stock/RakeRig";
 import { FONT_MONO, FONT_SANS, SafeCentered } from "../components/SafeZone";
 
 /**
  * Scene6SplitDebate (frames 2078–2375, 69.27–79.17s) — Cierre y Debate.
  *
- * Split-screen diagonal de alto contraste: leyenda ancestral (carmesí,
- * izquierda) vs. parásito mutante (cian, derecha), ambos de cuerpo entero
- * anclados a floorY. Pregunta cinética central y cierre atmosférico con
- * push-in, resplandor carmesí y fade-out suave en los últimos 12 frames.
+ * Pantalla dividida diagonal limpia 100% vectorial:
+ *  - Izquierda (clip diagonal superior): fondo nocturno azul pizarra abisal
+ *    (#0a0e16 → #131e33) con The Rake (perched_bed) agazapado sobre el suelo
+ *    izquierdo (floorY = 1520). Etiqueta "LEYENDA ANCESTRAL".
+ *  - Derecha (clip diagonal inferior): fondo clínico-carmesí oscuro
+ *    (#163033 → #241019) con el paciente mutado (mutationProgress=1, panic)
+ *    firmemente parado en el suelo derecho. Etiqueta "PARÁSITO 2010".
+ *  - Línea diagonal fina luminosa dividiendo ambos mundos.
+ *  - Titular "¿PESADILLA O INFECCIÓN?" y remate "¿REVISARÍAS LOS PIES DE TU
+ *    CAMA?" con push-in lentísimo (scale 1.0 → 1.1) y fundido a negro limpio
+ *    en los últimos 14 frames. SIN shake.
  */
 
 const CLAMP = { extrapolateLeft: "clamp", extrapolateRight: "clamp" } as const;
 
-/** División diagonal (arriba-derecha → abajo-izquierda, ~6° de vertical). */
-const AX = 620;
-const AY = -40;
-const BX = 420;
-const BY = 1960;
+/** Clip diagonal superior casi vertical (leyenda, azul nocturno). */
+const CLIP_LEYENDA = "polygon(0% 0%, 58% 0%, 42% 100%, 0% 100%)";
+/** Clip diagonal inferior casi vertical (parásito, verde/carmesí). */
+const CLIP_PARASITO = "polygon(58% 0%, 100% 0%, 100% 100%, 42% 100%)";
 
-/** Banda diagonal (clip reveal) alrededor de la línea divisoria. */
-const bandPoints = (h: number): string => {
-  const vx = 0.9946;
-  const vy = 0.1036;
-  const p1 = `${(AX + vx * h).toFixed(1)},${(vy * h).toFixed(1)}`;
-  const p2 = `${(AX - vx * h).toFixed(1)},${(-vy * h).toFixed(1)}`;
-  const p3 = `${(BX - vx * h).toFixed(1)},${(BY - vy * h).toFixed(1)}`;
-  const p4 = `${(BX + vx * h).toFixed(1)},${(BY + vy * h).toFixed(1)}`;
-  return `${p1} ${p2} ${p3} ${p4}`;
-};
+/** Mundo izquierdo: leyenda ancestral nocturna. */
+const LeyendaWorld: React.FC = () => (
+  <div style={{ position: "absolute", inset: 0, clipPath: CLIP_LEYENDA, overflow: "hidden" }}>
+    <svg width="1080" height="1920" viewBox="0 0 1080 1920" style={{ position: "absolute", inset: 0 }}>
+      <defs>
+        <linearGradient id="s6-left" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#0A0E16" />
+          <stop offset="100%" stopColor="#131E33" />
+        </linearGradient>
+        <linearGradient id="s6-leftfloor" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#131E33" />
+          <stop offset="100%" stopColor="#05070C" />
+        </linearGradient>
+      </defs>
+      <rect x="0" y="0" width="1080" height="1520" fill="url(#s6-left)" />
+      {/* Luna fría difusa */}
+      <circle cx="280" cy="330" r="150" fill="#7E96B8" opacity="0.16" />
+      <circle cx="280" cy="330" r="70" fill="#A8C2E0" opacity="0.35" />
+      {/* Suelo */}
+      <rect x="0" y="1520" width="1080" height="400" fill="url(#s6-leftfloor)" />
+      <line x1="0" y1="1520" x2="1080" y2="1520" stroke="#7E96B8" strokeWidth="2" opacity="0.25" />
+    </svg>
+
+    <RakeRig
+      mode="perched_bed"
+      facing="right"
+      rimColor="#7E96B8"
+      eyeGlint={0.7}
+      idPrefix="s6-rake"
+      style={{
+        position: "absolute",
+        left: 45,
+        top: 1080,
+        width: 390,
+        height: (390 * 460) / 420,
+      }}
+    />
+  </div>
+);
+
+/** Mundo derecho: parásito 2010 clínico-carmesí. */
+const ParasitoWorld: React.FC = () => (
+  <div style={{ position: "absolute", inset: 0, clipPath: CLIP_PARASITO, overflow: "hidden" }}>
+    <svg width="1080" height="1920" viewBox="0 0 1080 1920" style={{ position: "absolute", inset: 0 }}>
+      <defs>
+        <linearGradient id="s6-right" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#163033" />
+          <stop offset="100%" stopColor="#241019" />
+        </linearGradient>
+        <linearGradient id="s6-rightfloor" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#241019" />
+          <stop offset="100%" stopColor="#0A0E14" />
+        </linearGradient>
+      </defs>
+      <rect x="0" y="0" width="1080" height="1520" fill="url(#s6-right)" />
+      {/* Suelo */}
+      <rect x="0" y="1520" width="1080" height="400" fill="url(#s6-rightfloor)" />
+      <line x1="0" y1="1520" x2="1080" y2="1520" stroke="#A11C2C" strokeWidth="2" opacity="0.3" />
+    </svg>
+
+    <HumanBase
+      variant="patient"
+      mutationProgress={1}
+      emotion="panic"
+      facing="left"
+      rimColor="#A11C2C"
+      idPrefix="s6-patient"
+      style={{
+        position: "absolute",
+        left: 655,
+        top: 930,
+        width: 310,
+        height: (310 * 640) / 360,
+      }}
+    />
+  </div>
+);
 
 export const Scene6SplitDebate: React.FC = () => {
   const frame = useCurrentFrame();
 
-  // --- Apertura diagonal limpia desde el corte inicial ---
-  const revealH = interpolate(frame, [0, 40], [4, 680], {
+  // Push-in lentísimo (170–297) y fundido a negro limpio (últimos 14 frames).
+  const push = interpolate(frame, [170, 297], [1, 1.1], {
     easing: Easing.inOut(Easing.cubic),
     ...CLAMP,
   });
+  const fade = interpolate(frame, [283, 297], [0, 1], { ...CLAMP });
 
-  // --- Push-in gradual tenso (175–297) ---
-  const pushScale = interpolate(frame, [175, 297], [1, 1.14], {
-    easing: Easing.inOut(Easing.cubic),
-    ...CLAMP,
-  });
-
-  // --- Resaltes por lado ---
-  const leftGlow = interpolate(frame, [0, 15, 85, 95], [0, 1, 1, 0], { ...CLAMP });
-  const rightGlow = interpolate(frame, [95, 110, 165, 175], [0, 1, 1, 0], { ...CLAMP });
-
-  // --- Pregunta cinética central ---
-  const questionOp = interpolate(frame, [10, 28], [0, 1], { ...CLAMP });
-  const questionPop = interpolate(frame, [10, 30], [0.86, 1], {
-    easing: Easing.out(Easing.cubic),
-    ...CLAMP,
-  });
-
-  // --- Cierre final ---
-  const outroOp = interpolate(frame, [175, 205], [0, 1], { ...CLAMP });
-  const edgeDark = interpolate(frame, [175, 297], [0, 0.7], { ...CLAMP });
-  const glintOp = interpolate(frame, [245, 262, 285], [0, 1, 1], { ...CLAMP });
-  // Fade-out suave en los últimos 12 frames (285–297).
-  const fadeOut = interpolate(frame, [285, 297], [0, 0.9], { ...CLAMP });
-
-  // Latido suave de la línea divisoria.
-  const linePulse = 0.82 + 0.18 * Math.sin(frame * 0.12);
-
-  // Garras "vivas" del Rake (clawFlex orgánico).
-  const clawFlex = 0.3 + 0.25 * Math.sin(frame * 0.13);
-
-  // Destellos de ojos (penumbra inferior) con parpadeo determinista.
-  const glintFlickerL = 0.6 + 0.4 * Math.abs(Math.sin(frame * 0.5));
-  const glintFlickerR =
-    0.6 + 0.4 * Math.abs(Math.sin(frame * 0.5 + 1.7)) *
-    (random(Math.floor(frame / 8) * 3 + 1) > 0.35 ? 1 : 0.25);
+  // Apariciones.
+  const titleOp = interpolate(frame, [0, 20], [0, 1], { ...CLAMP });
+  const remateOp = interpolate(frame, [170, 190], [0, 1], { ...CLAMP });
 
   return (
     <AbsoluteFill style={{ overflow: "hidden", backgroundColor: "#040507" }}>
-      {/* Mundo 2.5D (push-in) */}
       <div
         style={{
           position: "absolute",
           inset: 0,
-          transform: `scale(${pushScale.toFixed(4)})`,
+          transform: `scale(${push.toFixed(4)})`,
           transformOrigin: "50% 50%",
         }}
       >
-        {/* 1. Background con split + apertura diagonal clipPath */}
-        <div
-          style={{
-            position: "absolute",
-            inset: 0,
-            overflow: "hidden",
-            clipPath: `polygon(${bandPoints(revealH)})`,
-          }}
-        >
-          <Img
-            src={staticFile("backgrounds/bg_s6.png")}
-            style={{
-              position: "absolute",
-              width: "100%",
-              height: "100%",
-              objectFit: "cover",
-            }}
-          />
-        </div>
+        <LeyendaWorld />
+        <ParasitoWorld />
 
-        {/* 2. Lado izquierdo: The Rake (leyenda ancestral, cuerpo entero) */}
-        <RakeCharacter
-          x={265}
-          floorY={1620}
-          scale={1.35}
-          mode="crouch_watch"
-          lookTarget={{ x: 0.7, y: -0.1 }}
-          mouthOpen={0.35}
-          clawFlex={clawFlex}
-          rimColor="#DC2626"
-          eyeGlowColor="#FDE047"
-        />
-
-        {/* 3. Lado derecho: paciente mutado (cuerpo entero) */}
-        <PatientVictimCharacter
-          x={815}
-          floorY={1620}
-          scale={1.35}
-          mutationProgress={1}
-          spasmIntensity={0.35}
-          lookTarget={{ x: -0.6, y: -0.1 }}
-          rimColor="#22D3EE"
-        />
-
-        {/* 4. Línea diagonal luminosa divisoria */}
-        <svg
-          width="100%"
-          height="100%"
-          viewBox="0 0 1080 1920"
-          style={{ position: "absolute", inset: 0, pointerEvents: "none" }}
-        >
-          <line
-            x1={AX}
-            y1={AY}
-            x2={BX}
-            y2={BY}
-            stroke="rgba(220,38,38,0.55)"
-            strokeWidth="30"
-            style={{ filter: "blur(18px)" }}
-            opacity={linePulse}
-          />
-          <line
-            x1={AX}
-            y1={AY}
-            x2={BX}
-            y2={BY}
-            stroke="rgba(34,211,238,0.55)"
-            strokeWidth="30"
-            style={{ filter: "blur(18px)" }}
-            opacity={linePulse * 0.8}
-          />
-          <line
-            x1={AX}
-            y1={AY}
-            x2={BX}
-            y2={BY}
-            stroke="#F8FAFC"
-            strokeWidth="4"
-            opacity={0.95}
-            style={{ filter: "blur(0.5px)" }}
-          />
+        {/* Línea diagonal fina luminosa */}
+        <svg width="100%" height="100%" viewBox="0 0 1080 1920" style={{ position: "absolute", inset: 0 }}>
+          <line x1="626" y1="0" x2="454" y2="1920" stroke="#7E96B8" strokeWidth="16" opacity="0.35" style={{ filter: "blur(10px)" }} />
+          <line x1="626" y1="0" x2="454" y2="1920" stroke="#F2EFE9" strokeWidth="3" opacity="0.9" />
         </svg>
       </div>
 
-      {/* Etiqueta superior izquierda: LEYENDA ANCESTRAL */}
-      <div
-        style={{
-          position: "absolute",
-          top: 350,
-          left: 80,
-          maxWidth: 360,
-          textAlign: "left",
-          fontFamily: FONT_MONO,
-          fontWeight: 800,
-          letterSpacing: 2,
-          fontSize: 26,
-          color: "#F2EFE9",
-          textShadow: `0 0 ${12 + leftGlow * 20}px rgba(220,38,38,${
-            0.4 + leftGlow * 0.5
-          }), 0 3px 14px rgba(0,0,0,0.9)`,
-          opacity: 0.7 + leftGlow * 0.3,
-        }}
-      >
-        LEYENDA ANCESTRAL
-      </div>
-
-      {/* Etiqueta superior derecha: PARÁSITO MUTANTE */}
-      <div
-        style={{
-          position: "absolute",
-          top: 350,
-          right: 162,
-          maxWidth: 360,
-          textAlign: "right",
-          fontFamily: FONT_MONO,
-          fontWeight: 800,
-          letterSpacing: 2,
-          fontSize: 26,
-          color: "#F2EFE9",
-          textShadow: `0 0 ${12 + rightGlow * 20}px rgba(34,211,238,${
-            0.4 + rightGlow * 0.5
-          }), 0 3px 14px rgba(0,0,0,0.9)`,
-          opacity: 0.7 + rightGlow * 0.3,
-        }}
-      >
-        PARÁSITO MUTANTE
-      </div>
-
-      {/* Pregunta cinética central */}
-      <SafeCentered top={500} zIndex={8}>
+      {/* Etiquetas de cada mundo (zona segura superior) */}
+      <div style={{ position: "absolute", top: 350, left: 64, textAlign: "left", pointerEvents: "none" }}>
         <div
           style={{
-            transform: `scale(${questionPop.toFixed(3)})`,
-            opacity: questionOp,
-            fontFamily: FONT_SANS,
-            fontWeight: 900,
-            fontSize: 54,
-            letterSpacing: 1,
-            lineHeight: 1.05,
-            textShadow: "0 6px 30px rgba(0,0,0,0.9), 0 0 40px rgba(0,0,0,0.6)",
+            fontFamily: FONT_MONO,
+            fontWeight: 800,
+            fontSize: 24,
+            letterSpacing: 3,
+            color: "#A8C2E0",
+            textShadow: "0 2px 10px rgba(0,0,0,0.9)",
           }}
         >
-          <span style={{ color: "#DC2626", textShadow: "0 0 28px rgba(220,38,38,0.55), 0 6px 30px rgba(0,0,0,0.9)" }}>
-            ¿PESADILLA
-          </span>{" "}
-          <span style={{ color: "#F2EFE9" }}>O</span>{" "}
-          <span style={{ color: "#22D3EE", textShadow: "0 0 28px rgba(34,211,238,0.55), 0 6px 30px rgba(0,0,0,0.9)" }}>
-            INFECCIÓN?
-          </span>
+          LEYENDA ANCESTRAL
         </div>
-      </SafeCentered>
-
-      {/* Cierre final: subtítulo diegético + penumbra + destellos */}
-      <div style={{ opacity: outroOp, pointerEvents: "none" }}>
-        {/* Pregunta de cierre (encima de subtítulos, top 1085) */}
-        <SafeCentered top={1085} zIndex={8}>
-          <div
-            style={{
-              fontFamily: FONT_MONO,
-              fontWeight: 800,
-              letterSpacing: 4,
-              fontSize: 26,
-              color: "#F2EFE9",
-              textShadow:
-                "0 0 22px rgba(220,38,38,0.5), 0 3px 14px rgba(0,0,0,0.9)",
-            }}
-          >
-            ¿REVISARÍAS LOS PIES DE TU CAMA ESTA NOCHE?
-          </div>
-        </SafeCentered>
-
-        {/* Destellos de ojos en la penumbra inferior */}
+      </div>
+      <div style={{ position: "absolute", top: 350, right: 162, textAlign: "right", pointerEvents: "none" }}>
         <div
           style={{
-            position: "absolute",
-            left: 400,
-            top: 1510,
-            width: 14,
-            height: 14,
-            borderRadius: "50%",
-            background: "#FDE047",
-            boxShadow: "0 0 18px rgba(253,224,71,0.9)",
-            opacity: glintOp * glintFlickerL,
+            fontFamily: FONT_MONO,
+            fontWeight: 800,
+            fontSize: 24,
+            letterSpacing: 3,
+            color: "#F87171",
+            textShadow: "0 2px 10px rgba(0,0,0,0.9)",
           }}
-        />
-        <div
-          style={{
-            position: "absolute",
-            left: 666,
-            top: 1510,
-            width: 14,
-            height: 14,
-            borderRadius: "50%",
-            background: "#22D3EE",
-            boxShadow: "0 0 18px rgba(34,211,238,0.9)",
-            opacity: glintOp * glintFlickerR,
-          }}
-        />
+        >
+          PARÁSITO 2010
+        </div>
       </div>
 
-      {/* Oscurecimiento progresivo de bordes */}
-      <AbsoluteFill
-        style={{
-          background:
-            "radial-gradient(ellipse at center, transparent 38%, rgba(2,3,5,0.85) 88%)",
-          opacity: edgeDark,
-          pointerEvents: "none",
-        }}
-      />
+      {/* Titular centrado */}
+      <div style={{ opacity: titleOp, pointerEvents: "none" }}>
+        <SafeCentered top={495} zIndex={6}>
+          <div
+            style={{
+              fontFamily: FONT_SANS,
+              fontWeight: 900,
+              fontSize: 56,
+              letterSpacing: 1,
+              lineHeight: 1.1,
+              whiteSpace: "nowrap",
+              textShadow: "0 4px 30px rgba(0,0,0,0.9)",
+            }}
+          >
+            <span style={{ color: "#F2EFE9" }}>¿</span>
+            <span style={{ color: "#F2EFE9", textShadow: "0 0 26px rgba(126,150,184,0.5)" }}>PESADILLA</span>
+            <span style={{ color: "#7E96B8" }}> O </span>
+            <span style={{ color: "#DC2626", textShadow: "0 0 26px rgba(220,38,38,0.55)" }}>INFECCIÓN</span>
+            <span style={{ color: "#F2EFE9" }}>?</span>
+          </div>
+        </SafeCentered>
+      </div>
 
-      {/* Fade-out suave final (últimos 12 frames) */}
-      <AbsoluteFill
-        style={{ background: "#000000", opacity: fadeOut, pointerEvents: "none" }}
-      />
+      {/* Remate final centrado */}
+      <div style={{ opacity: remateOp, pointerEvents: "none" }}>
+        <SafeCentered top={1085} zIndex={6}>
+          <div
+            style={{
+              fontFamily: FONT_SANS,
+              fontWeight: 900,
+              fontSize: 42,
+              letterSpacing: 1,
+              color: "#F2EFE9",
+              textShadow: "0 0 30px rgba(220,38,38,0.45), 0 4px 26px rgba(0,0,0,0.9)",
+              lineHeight: 1.1,
+              whiteSpace: "nowrap",
+            }}
+          >
+            ¿REVISARÍAS LOS PIES DE TU CAMA?
+          </div>
+        </SafeCentered>
+      </div>
+
+      {/* Fundido limpio a negro */}
+      <AbsoluteFill style={{ background: "#000000", opacity: fade }} />
     </AbsoluteFill>
   );
 };

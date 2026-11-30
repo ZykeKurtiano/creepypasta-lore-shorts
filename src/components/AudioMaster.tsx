@@ -6,15 +6,17 @@ import { FPS, NARRATION_DURATION_SEC, TOTAL_FRAMES } from "../data/episodeConfig
 /**
  * AudioMaster — Mezcla de audio del episodio "The Rake (El Rastrillo)":
  *  - narracion.mp3 al volumen 1.0 constante,
- *  - musica_terror.mp3 con ducking: 0.28 con voz activa, subida suave a
- *    0.52 en pausas (>= 0.38s) y en el cierre atmosférico tras la última
- *    palabra, con fundido limpio a 0.0 en los últimos 25 frames
- *    (TOTAL_FRAMES - 25 → TOTAL_FRAMES),
- *  - SFX con <Sequence> + <Audio> en impactos y transiciones exactas.
+ *  - musica_terror.mp3 con ducking suave: 0.12 con voz activa, subida a
+ *    0.26 en pausas (>= 0.38s) y en el cierre atmosférico tras la última
+ *    palabra, con suavizado en 12 frames (media móvil d = -6..6) y fundido
+ *    limpio a 0.0 en los últimos 25 frames (TOTAL_FRAMES - 25 → TOTAL_FRAMES),
+ *  - SFX con <Sequence> + <Audio> a volumen máximo 0.16–0.20 (impactos,
+ *    raspados, susurro de grabadora y latidos) — SOLO los 4 sonidos suaves
+ *    existentes en public/sfx/.
  */
 
-const MUSIC_VOICE = 0.28;
-const MUSIC_PAUSE = 0.52;
+const MUSIC_VOICE = 0.12;
+const MUSIC_PAUSE = 0.26;
 const MIN_PAUSE_SEC = 0.38;
 const FINAL_FADE_START = TOTAL_FRAMES - 25;
 const FINAL_FADE_END = TOTAL_FRAMES;
@@ -61,7 +63,7 @@ function rawTargetAt(t: number): number {
   return MUSIC_VOICE + (MUSIC_PAUSE - MUSIC_VOICE) * k;
 }
 
-// Objetivos suavizados (media móvil ±3 frames → ataque/relajación ~0.2 s).
+// Objetivos suavizados (media móvil ±6 frames → ataque/relajación ~0.4 s).
 const SMOOTHED_TARGETS: number[] = (() => {
   const raw: number[] = [];
   for (let f = 0; f <= TOTAL_FRAMES; f++) {
@@ -71,7 +73,7 @@ const SMOOTHED_TARGETS: number[] = (() => {
   for (let f = 0; f <= TOTAL_FRAMES; f++) {
     let sum = 0;
     let n = 0;
-    for (let d = -3; d <= 3; d++) {
+    for (let d = -6; d <= 6; d++) {
       const idx = Math.min(TOTAL_FRAMES, Math.max(0, f + d));
       sum += raw[idx];
       n++;
@@ -83,7 +85,7 @@ const SMOOTHED_TARGETS: number[] = (() => {
 
 /**
  * Volumen de la música para un frame dado.
- * Ducking 0.28 (voz) ↔ 0.52 (pausas y cierre), fundido final a 0.0.
+ * Ducking 0.12 (voz) ↔ 0.26 (pausas y cierre), fundido final a 0.0.
  */
 export const computeDuckedMusicVolume = (
   frame: number,
@@ -118,48 +120,45 @@ export const AudioMaster: React.FC = () => {
         volume={(f) => computeDuckedMusicVolume(f)}
       />
 
-      {/* SFX: raspado de garras (Claw-Swipe y ataques) */}
-      <Sequence from={170}>
-        <Audio src={staticFile("sfx/claw_scrape.mp3")} volume={0.55} />
-      </Sequence>
-      <Sequence from={1044}>
-        <Audio src={staticFile("sfx/claw_scrape.mp3")} volume={0.62} />
-      </Sequence>
-      <Sequence from={1355}>
-        <Audio src={staticFile("sfx/claw_scrape.mp3")} volume={0.52} />
-      </Sequence>
-
       {/* SFX: golpe subgrave en revelaciones clave */}
       <Sequence from={125}>
-        <Audio src={staticFile("sfx/deep_boom.mp3")} volume={0.55} />
+        <Audio src={staticFile("sfx/deep_boom.mp3")} volume={0.18} />
       </Sequence>
       <Sequence from={785}>
-        <Audio src={staticFile("sfx/deep_boom.mp3")} volume={0.62} />
+        <Audio src={staticFile("sfx/deep_boom.mp3")} volume={0.18} />
       </Sequence>
       <Sequence from={1346}>
-        <Audio src={staticFile("sfx/deep_boom.mp3")} volume={0.6} />
+        <Audio src={staticFile("sfx/deep_boom.mp3")} volume={0.18} />
       </Sequence>
       <Sequence from={2076}>
-        <Audio src={staticFile("sfx/deep_boom.mp3")} volume={0.58} />
+        <Audio src={staticFile("sfx/deep_boom.mp3")} volume={0.18} />
       </Sequence>
       <Sequence from={2290}>
-        <Audio src={staticFile("sfx/deep_boom.mp3")} volume={0.65} />
+        <Audio src={staticFile("sfx/deep_boom.mp3")} volume={0.2} />
       </Sequence>
 
-      {/* SFX: chirrido de grabadora (voz "¿soy el Rastrillo?") */}
+      {/* SFX: raspado de garras (Claw-Swipe y ataques) */}
+      <Sequence from={1044}>
+        <Audio src={staticFile("sfx/claw_scrape.mp3")} volume={0.18} />
+      </Sequence>
+      <Sequence from={1355}>
+        <Audio src={staticFile("sfx/claw_scrape.mp3")} volume={0.16} />
+      </Sequence>
+
+      {/* SFX: susurro de grabadora (voz "¿soy el Rastrillo?") */}
       <Sequence from={1495}>
-        <Audio src={staticFile("sfx/recorder_screech.mp3")} volume={0.65} />
+        <Audio src={staticFile("sfx/recorder_whisper.mp3")} volume={0.2} />
       </Sequence>
 
       {/* SFX: latido cardiaco (parásito biológico Italia 2010) */}
       <Sequence from={1750}>
-        <Audio src={staticFile("sfx/heartbeat_thud.mp3")} volume={0.58} />
+        <Audio src={staticFile("sfx/heartbeat_thud.mp3")} volume={0.18} />
       </Sequence>
       <Sequence from={1910}>
-        <Audio src={staticFile("sfx/heartbeat_thud.mp3")} volume={0.55} />
+        <Audio src={staticFile("sfx/heartbeat_thud.mp3")} volume={0.16} />
       </Sequence>
       <Sequence from={1985}>
-        <Audio src={staticFile("sfx/heartbeat_thud.mp3")} volume={0.62} />
+        <Audio src={staticFile("sfx/heartbeat_thud.mp3")} volume={0.19} />
       </Sequence>
     </>
   );
