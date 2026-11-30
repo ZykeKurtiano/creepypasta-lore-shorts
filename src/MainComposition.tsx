@@ -14,12 +14,12 @@ import { Scene5EmptyVoid } from "./scenes/Scene5EmptyVoid";
 import { Scene6SplitOutro } from "./scenes/Scene6SplitOutro";
 
 /**
- * MainComposition — Orquestador maestro (Estándar v9).
+ * MainComposition — Orquestador maestro (Estándar v10 — CERO SCREEN SHAKE).
  *
  * Monta las 6 escenas 2.5D en <Sequence>, envuelve cada una con la
- * Camera25D (handheld + zoom punches) y apila encima las transiciones
- * limpias ancladas a objetos (<SceneTransitions />), los subtítulos
- * cinéticos, el post-procesado VHS y la mezcla de audio.
+ * Camera25D (solo zoom cinematográfico suave, sin temblor) y apila encima
+ * las transiciones limpias ancladas a objetos (<SceneTransitions />), los
+ * subtítulos cinéticos, el post-procesado VHS y la mezcla de audio.
  */
 
 interface SceneSpec {

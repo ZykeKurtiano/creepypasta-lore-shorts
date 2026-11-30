@@ -2,349 +2,307 @@ import React from "react";
 import {
   AbsoluteFill,
   Easing,
-  Img,
   interpolate,
   spring,
-  staticFile,
   useCurrentFrame,
   useVideoConfig,
 } from "remotion";
+import { FONT_MONO, SafeCentered } from "../components/SafeZone";
+import { GameBoyDMG, PokemonDialogBox } from "../components/stock/GameBoyProps";
 import { HumanBase } from "../components/stock/HumanBase";
-import { LavenderGhostRig } from "../components/stock/LavenderGhostRig";
-import { FONT_MONO, FONT_SANS, SafeCentered } from "../components/SafeZone";
+import { PokemonTowerGhost } from "../components/stock/PokemonTowerGhost";
 
 /**
- * Scene6SplitOutro (frames 2145–2504, local 0–359) — Cierre y Debate.
+ * Scene6SplitOutro — Cierre y Debate (frames 2145–2504, local 0–359).
  *
- * Pantalla dividida diagonal limpia (haz violeta #A78BFA / índigo #4F46E5 con
- * clipPath) enfrentando dos lecturas:
- *   - Izquierda (MITO MALDITO · 1996): entidad glitch_731 + Game Boy retro
- *     encendida en esmeralda #84CC16.
- *   - Derecha (PSICOACÚSTICA REAL): niño con audífonos + onda disonante
- *     cian/violeta.
- * Tipografía cinética centrada en zona segura y cierre con CTA.
+ * Pantalla dividida diagonal 100% vectorial (clipPath) con haz divisor limpio
+ * morado/verde (#A78BFA / #8BAC0F):
+ *  - Izquierda "MITO 1996": espectro gameboy + Game Boy LAVANDA (y 660–1100).
+ *  - Derecha "PSICOACÚSTICA": niño con audífonos parado sobre el suelo
+ *    (y 650–1100) + onda sonora limpia cian/lavanda.
+ * Títulos cinéticos en Zona Segura:
+ *  - Fase 1 (0–182): "¿MALDICIÓN O PSICOACÚSTICA?" (t1In * t1Out → 0 en f=182).
+ *  - Fase 2 (184–359): "¿LA ESCUCHARÍAS CON AUDÍFONOS?" (spring) + caja
+ *    Pokémon "¿ SÍ · NO" en top 490.
  */
 
-const OUTLINE = "#090A12";
-
-/** Game Boy retro compacta encendida en esmeralda. */
-const RetroGameBoy: React.FC<{ frame: number; width: number }> = ({ frame, width }) => {
-  const h = (width * 480) / 320;
-  const led = 0.55 + 0.45 * Math.max(0, Math.sin(frame * 0.2));
-  const glow = 0.5 + 0.5 * Math.sin(frame * 0.09);
-  return (
-    <svg
-      viewBox="0 0 320 480"
-      width={width}
-      height={h}
-      style={{ overflow: "visible", filter: `drop-shadow(0 0 ${14 + glow * 16}px rgba(132,204,22,${0.35 + glow * 0.3}))` }}
-    >
-      <rect x="10" y="10" width="300" height="460" rx="36" fill="#1B2A1D" stroke={OUTLINE} strokeWidth="5" />
-      <rect x="40" y="48" width="240" height="210" rx="16" fill="#0A140B" stroke={OUTLINE} strokeWidth="4" />
-      <rect x="52" y="60" width="216" height="186" rx="6" fill="#071208" stroke="#84CC16" strokeWidth="3" />
-      {/* Pantalla esmeralda con destello */}
-      <rect x="52" y="60" width="216" height="186" rx="6" fill="rgba(132,204,22,0.22)" opacity={0.5 + glow * 0.4} />
-      {/* Silueta 8-bit de la torre */}
-      <g fill="#84CC16">
-        <rect x="128" y="196" width="64" height="16" />
-        <rect x="136" y="168" width="48" height="28" />
-        <rect x="144" y="140" width="32" height="28" />
-        <rect x="152" y="112" width="16" height="28" />
-        <rect x="157" y="88" width="6" height="24" />
-      </g>
-      <circle cx="58" cy="34" r="6" fill="#84CC16" opacity={led} />
-      <g fill="#25382A" stroke="#0C0D12" strokeWidth="2">
-        <rect x="78" y="318" width="24" height="84" rx="6" />
-        <rect x="48" y="336" width="84" height="48" rx="6" />
-      </g>
-      <circle cx="216" cy="316" r="22" fill="#3C6B28" stroke="#0C0D12" strokeWidth="3" />
-      <circle cx="250" cy="372" r="22" fill="#3C6B28" stroke="#0C0D12" strokeWidth="3" />
-    </svg>
-  );
-};
-
-/** Onda sonora disonante cian/violeta. */
-const DissonantWave: React.FC<{ frame: number }> = ({ frame }) => {
-  const a = 12 + Math.sin(frame * 0.18) * 6;
-  let d = "M 0 40";
-  for (let x = 8; x <= 280; x += 8) {
-    const yy = 40 + Math.sin(x * 0.16 + frame * 0.22) * a + Math.sin(x * 0.32 - frame * 0.12) * (a * 0.5);
-    d += ` L ${x} ${yy.toFixed(1)}`;
+/** Trazado determinista de una onda senoidal limpia. */
+const wavePath = (
+  w: number,
+  baseline: number,
+  amp: number,
+  freq: number,
+  phase: number,
+  samples = 120
+): string => {
+  let d = "";
+  for (let i = 0; i <= samples; i++) {
+    const t = i / samples;
+    const x = t * w;
+    const y = baseline + amp * Math.sin(t * Math.PI * 2 * freq + phase);
+    d += `${i === 0 ? "M" : "L"} ${x.toFixed(1)} ${y.toFixed(1)} `;
   }
-  return (
-    <svg viewBox="0 0 280 80" width="100%" height="100%" style={{ overflow: "visible" }}>
-      <path d={d} fill="none" stroke="#22D3EE" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" style={{ filter: "drop-shadow(0 0 6px rgba(34,211,238,0.6))" }} />
-      <path d={d} fill="none" stroke="#A78BFA" strokeWidth="1.6" strokeLinecap="round" opacity="0.7" transform="translate(0,2)" />
-    </svg>
-  );
-};
-
-/** Título cinético superior (fase 0–185 vs 185–359). */
-const KineticTitle: React.FC<{ frame: number; fps: number }> = ({ frame, fps }) => {
-  const t1In = interpolate(frame, [6, 28], [0, 1], {
-    extrapolateLeft: "clamp",
-    extrapolateRight: "clamp",
-  });
-  const t1Out = interpolate(frame, [170, 186], [1, 0], {
-    extrapolateLeft: "clamp",
-    extrapolateRight: "clamp",
-  });
-  const t2In = interpolate(frame, [188, 210], [0, 1], {
-    extrapolateLeft: "clamp",
-    extrapolateRight: "clamp",
-  });
-
-  const headphonePop = spring({
-    frame: frame - 210,
-    fps,
-    config: { damping: 13, mass: 0.7, stiffness: 120 },
-  });
-  const headphoneScale = Math.min(1, headphonePop);
-  const hpPulse = 1 + Math.sin(frame * 0.1) * 0.06;
-
-  return (
-    <SafeCentered top={360} zIndex={8} maxWidth={720}>
-      <div style={{ position: "relative", height: 155 }}>
-        {/* Título 1: ¿MALDICIÓN O PSICOACÚSTICA? */}
-        <div style={{ position: "absolute", top: 0, left: 0, right: 0, opacity: t1In * t1Out }}>
-          <div
-            style={{
-              fontFamily: FONT_SANS,
-              fontWeight: 900,
-              fontSize: 58,
-              lineHeight: 1.08,
-              letterSpacing: 1,
-              color: "#F2EFE9",
-              textShadow: "0 2px 22px rgba(0,0,0,0.9)",
-            }}
-          >
-            <span style={{ color: "#DC2626", textShadow: "0 0 24px rgba(220,38,38,0.45)" }}>
-              MALDICIÓN
-            </span>{" "}
-            <span style={{ color: "#F2EFE9", opacity: 0.75 }}>O</span>{" "}
-            <span style={{ color: "#22D3EE", textShadow: "0 0 24px rgba(34,211,238,0.45)" }}>
-              PSICOACÚSTICA
-            </span>
-            <span style={{ color: "#F2EFE9" }}>?</span>
-          </div>
-          <div
-            style={{
-              margin: "14px auto 0",
-              width: 300,
-              height: 2,
-              background: "linear-gradient(90deg, transparent, rgba(34,211,238,0.6), transparent)",
-            }}
-          />
-        </div>
-
-        {/* Título 2: ¿LA ESCUCHARÍAS CON AUDÍFONOS? */}
-        <div style={{ position: "absolute", top: 0, left: 0, right: 0, opacity: t2In }}>
-          <div
-            style={{
-              fontFamily: FONT_SANS,
-              fontWeight: 900,
-              fontSize: 56,
-              lineHeight: 1.1,
-              letterSpacing: 1,
-              color: "#F2EFE9",
-              textShadow: "0 2px 22px rgba(0,0,0,0.9)",
-              transform: `scale(${0.92 + headphoneScale * 0.08})`,
-            }}
-          >
-            ¿LA ESCUCHARÍAS CON{" "}
-            <span style={{ color: "#FDE047", textShadow: "0 0 26px rgba(253,224,71,0.5)" }}>
-              AUDÍFONOS
-            </span>
-            ?
-          </div>
-          {/* Icono de audífonos pulsando */}
-          <div style={{ marginTop: 12, display: "flex", justifyContent: "center" }}>
-            <div style={{ transform: `scale(${hpPulse})`, opacity: t2In }}>
-              <svg viewBox="0 0 80 80" width={54} height={54}>
-                <path
-                  d="M 14 34 L 14 40 C 14 54, 66 54, 66 40 L 66 34"
-                  fill="none"
-                  stroke="#FDE047"
-                  strokeWidth="6"
-                  strokeLinecap="round"
-                />
-                <rect x="6" y="26" width="16" height="26" rx="7" fill="#FDE047" />
-                <rect x="58" y="26" width="16" height="26" rx="7" fill="#FDE047" />
-                <circle cx="14" cy="39" r="3" fill="#040507" />
-                <circle cx="66" cy="39" r="3" fill="#040507" />
-              </svg>
-            </div>
-          </div>
-        </div>
-      </div>
-    </SafeCentered>
-  );
+  return d.trim();
 };
 
 export const Scene6SplitOutro: React.FC = () => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
+  const f = frame;
 
-  // La división diagonal se asienta tras la transición (0–24).
-  const settle = interpolate(frame, [0, 24], [0.4, 1], {
-    easing: Easing.out(Easing.cubic),
+  // --- Títulos cinéticos ---
+  const t1In = interpolate(f, [0, 20], [0, 1], {
+    easing: Easing.inOut(Easing.cubic),
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
   });
-  // Pulso de la etiqueta izquierda.
-  const leftLabelIn = interpolate(frame, [24, 54], [0, 1], {
+  const t1Out = interpolate(f, [150, 182], [1, 0], {
+    easing: Easing.inOut(Easing.cubic),
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
   });
-  const rightLabelIn = interpolate(frame, [34, 64], [0, 1], {
-    extrapolateLeft: "clamp",
-    extrapolateRight: "clamp",
-  });
+  const title1Opacity = t1In * t1Out;
 
-  const bgDrift = Math.sin(frame * 0.004) * 6;
+  const t2Spring = spring({
+    frame: Math.max(0, f - 184),
+    fps,
+    config: { damping: 15, mass: 0.7, stiffness: 110 },
+  });
+  const t2 = Math.min(1, Math.max(0, t2Spring));
+
+  // Onda sonora derecha (fase animada determinista).
+  const waveA = wavePath(260, 55, 34, 2.4, f * 0.05);
+  const waveB = wavePath(260, 55, 34, 2.4, f * 0.05 + Math.PI);
 
   return (
-    <AbsoluteFill style={{ overflow: "hidden", backgroundColor: "#040507" }}>
-      {/* Fondo vectorial + parallax */}
-      <AbsoluteFill style={{ transform: `translate(${bgDrift}px, 0px) scale(1.06)` }}>
-        <Img
-          src={staticFile("backgrounds/bg_s6.png")}
-          style={{ width: "100%", height: "100%", objectFit: "cover" }}
+    <AbsoluteFill style={{ backgroundColor: "#141022", overflow: "hidden" }}>
+      {/* ===== MITAD IZQUIERDA — MITO 1996 ===== */}
+      <AbsoluteFill
+        style={{
+          clipPath: "polygon(0% 0%, 57.4% 0%, 42.6% 100%, 0% 100%)",
+          background: "linear-gradient(180deg, #0F2E18 0%, #0C1F14 60%, #191230 100%)",
+        }}
+      >
+        {/* Espectro de la Torre Pokémon en verde Game Boy */}
+        <PokemonTowerGhost
+          mode="tower_ghost"
+          palette="gameboy"
+          intensity={1}
+          localFrame={f}
+          idPrefix="s6-left"
+          style={{
+            position: "absolute",
+            left: 110,
+            top: 660,
+            width: 240,
+            height: 288,
+          }}
         />
-      </AbsoluteFill>
-
-      {/* División diagonal con clipPath + tintes */}
-      <svg width="100%" height="100%" viewBox="0 0 1080 1920" preserveAspectRatio="none" style={{ position: "absolute", inset: 0 }}>
-        <defs>
-          <clipPath id="s6-left-clip">
-            <polygon points="0,0 640,0 280,1920 0,1920" />
-          </clipPath>
-          <clipPath id="s6-right-clip">
-            <polygon points="640,0 1080,0 1080,1920 280,1920" />
-          </clipPath>
-          <linearGradient id="s6-beam" x1="0%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stopColor="#A78BFA" stopOpacity="0.9" />
-            <stop offset="50%" stopColor="#4F46E5" stopOpacity="0.9" />
-            <stop offset="100%" stopColor="#A78BFA" stopOpacity="0.9" />
-          </linearGradient>
-        </defs>
-
-        {/* Tinte izquierdo violeta */}
-        <g clipPath="url(#s6-left-clip)">
-          <rect x="0" y="0" width="1080" height="1920" fill="rgba(167,139,250,0.14)" />
-        </g>
-        {/* Tinte derecho índigo */}
-        <g clipPath="url(#s6-right-clip)">
-          <rect x="0" y="0" width="1080" height="1920" fill="rgba(79,70,229,0.16)" />
-        </g>
-
-        {/* Haz diagonal luminoso */}
-        <line
-          x1="640"
-          y1="-40"
-          x2="280"
-          y2="1960"
-          stroke="url(#s6-beam)"
-          strokeWidth="10"
-          strokeLinecap="round"
-          opacity={settle}
-          style={{ filter: "drop-shadow(0 0 26px rgba(167,139,250,0.85))" }}
+        {/* Game Boy LAVANDA */}
+        <GameBoyDMG
+          poweredOn
+          screenMode="lavender_town"
+          screenLabel="LAVANDA"
+          width={135}
+          localFrame={f}
+          style={{
+            position: "absolute",
+            left: 330,
+            top: 880,
+          }}
         />
-        {/* Pulso viajero a lo largo del haz */}
-        {(() => {
-          const t = (frame * 0.025) % 1;
-          const bx = 640 - (640 - 280) * t;
-          const by = -40 + (1960 - -40) * t;
-          return (
-            <circle
-              cx={bx}
-              cy={by}
-              r="7"
-              fill="#EDE9FE"
-              opacity={settle * 0.9}
-              style={{ filter: "drop-shadow(0 0 14px rgba(237,233,254,0.9))" }}
-            />
-          );
-        })()}
-      </svg>
-
-      {/* LADO IZQUIERDO — MITO MALDITO · 1996 */}
-      <div style={{ position: "absolute", left: 60, top: 570, width: 400, height: 580 }}>
-        <LavenderGhostRig
-          mode="glitch_731"
-          pose="split_reveal"
-          intensity={0.92}
-          idPrefix="s6-ghost"
-          style={{ width: "100%", height: "100%" }}
-        />
-      </div>
-      <div style={{ position: "absolute", left: 150, top: 1110, width: 130, height: 195 }}>
-        <RetroGameBoy frame={frame} width={130} />
-      </div>
-      <div style={{ position: "absolute", top: 540, left: 82, opacity: leftLabelIn }}>
+        {/* Etiqueta MITO 1996 */}
         <div
           style={{
+            position: "absolute",
+            left: 92,
+            top: 625,
             fontFamily: FONT_MONO,
-            fontSize: 24,
+            fontSize: 30,
             fontWeight: 800,
             letterSpacing: 3,
-            color: "#84CC16",
-            textShadow: "0 0 18px rgba(132,204,22,0.5)",
+            color: "#9BBC0F",
+            background: "rgba(4,8,5,0.7)",
+            border: "1px solid rgba(139,172,15,0.5)",
+            borderRadius: 8,
+            padding: "12px 22px",
           }}
         >
-          MITO MALDITO
+          MITO 1996
         </div>
-        <div style={{ fontFamily: FONT_MONO, fontSize: 15, letterSpacing: 4, color: "rgba(242,239,233,0.7)", marginTop: 6 }}>
-          · 1996 ·
-        </div>
-      </div>
+      </AbsoluteFill>
 
-      {/* LADO DERECHO — PSICOACÚSTICA REAL */}
-      <div style={{ position: "absolute", left: 640, top: 610, width: 270, height: 480 }}>
-        <HumanBase
-          variant="kid_96"
-          pose="standing"
-          emotion="uneasy"
-          headphones
-          facing="left"
-          rimColor="#22D3EE"
-          rimIntensity={0.85}
-          showShadow
-          idPrefix="s6-kid"
-          style={{ width: "100%", height: "100%" }}
-        />
-      </div>
-      <div style={{ position: "absolute", left: 620, top: 1090, width: 290, height: 83 }}>
-        <DissonantWave frame={frame} />
-      </div>
-      <div style={{ position: "absolute", top: 540, right: 175, opacity: rightLabelIn, textAlign: "right" }}>
+      {/* ===== MITAD DERECHA — PSICOACÚSTICA ===== */}
+      <AbsoluteFill
+        style={{
+          clipPath: "polygon(57.4% 0%, 100% 0%, 100% 100%, 42.6% 100%)",
+          background: "linear-gradient(180deg, #12193A 0%, #0E1430 60%, #1A1030 100%)",
+        }}
+      >
+        {/* Piso dibujado sutil para anclar al niño */}
         <div
           style={{
+            position: "absolute",
+            left: 0,
+            right: 0,
+            top: 1100,
+            bottom: 0,
+            background: "linear-gradient(180deg, #17133A 0%, #0B0A1E 100%)",
+          }}
+        />
+        {/* Onda sonora limpia cian/lavanda sobre la cabeza */}
+        <svg
+          width={260}
+          height={110}
+          style={{ position: "absolute", left: 600, top: 660 }}
+        >
+          <path d={waveA} fill="none" stroke="#67E8F9" strokeWidth={3.5} opacity={0.9} />
+          <path d={waveB} fill="none" stroke="#A78BFA" strokeWidth={3.5} opacity={0.85} />
+        </svg>
+        {/* Niño parado limpiamente sobre el suelo */}
+        <HumanBase
+          variant="kid_96"
+          wearHeadphones
+          pose="stand_idle"
+          emotion="empty_stare"
+          facing="left"
+          rimColor="#67E8F9"
+          showShadow
+          localFrame={f}
+          idPrefix="s6-kid"
+          style={{
+            position: "absolute",
+            left: 640,
+            top: 650,
+            width: 270,
+            height: 480,
+          }}
+        />
+        {/* Etiqueta PSICOACÚSTICA */}
+        <div
+          style={{
+            position: "absolute",
+            right: 175,
+            top: 625,
             fontFamily: FONT_MONO,
-            fontSize: 24,
+            fontSize: 30,
             fontWeight: 800,
-            letterSpacing: 2,
-            color: "#22D3EE",
-            textShadow: "0 0 18px rgba(34,211,238,0.5)",
+            letterSpacing: 3,
+            color: "#F2EFE9",
+            background: "rgba(8,10,24,0.7)",
+            border: "1px solid rgba(103,232,249,0.5)",
+            borderRadius: 8,
+            padding: "12px 22px",
           }}
         >
           PSICOACÚSTICA
         </div>
-        <div style={{ fontFamily: FONT_MONO, fontSize: 15, letterSpacing: 4, color: "rgba(242,239,233,0.7)", marginTop: 6 }}>
-          REAL
+      </AbsoluteFill>
+
+      {/* ===== HAZ DIVISOR DIAGONAL (morado / verde retro) ===== */}
+      <svg
+        width={1080}
+        height={1920}
+        style={{ position: "absolute", inset: 0, pointerEvents: "none" }}
+      >
+        <defs>
+          <linearGradient
+            id="s6-beam"
+            x1={620}
+            y1={0}
+            x2={460}
+            y2={1920}
+            gradientUnits="userSpaceOnUse"
+          >
+            <stop offset="0%" stopColor="#A78BFA" />
+            <stop offset="50%" stopColor="#7C5CB8" />
+            <stop offset="100%" stopColor="#8BAC0F" />
+          </linearGradient>
+        </defs>
+        <line
+          x1={620}
+          y1={0}
+          x2={460}
+          y2={1920}
+          stroke="url(#s6-beam)"
+          strokeWidth={26}
+          opacity={0.18}
+        />
+        <line
+          x1={620}
+          y1={0}
+          x2={460}
+          y2={1920}
+          stroke="url(#s6-beam)"
+          strokeWidth={9}
+          opacity={0.95}
+        />
+        <line
+          x1={620}
+          y1={0}
+          x2={460}
+          y2={1920}
+          stroke="#F2EFE9"
+          strokeWidth={2}
+          opacity={0.5}
+        />
+      </svg>
+
+      {/* ===== TÍTULOS CINÉTICOS (Zona Segura) ===== */}
+      {/* Fase 1 — ¿MALDICIÓN O PSICOACÚSTICA? */}
+      <SafeCentered top={352} maxWidth={720} zIndex={30}>
+        <div
+          style={{
+            fontFamily: FONT_MONO,
+            fontSize: 48,
+            fontWeight: 900,
+            letterSpacing: 2,
+            lineHeight: 1.06,
+            color: "#F2EFE9",
+            opacity: title1Opacity,
+            textShadow:
+              "0 2px 14px rgba(0,0,0,0.9), 0 0 40px rgba(167,139,250,0.5)",
+          }}
+        >
+          ¿MALDICIÓN O
+          <br />
+          PSICOACÚSTICA?
         </div>
-      </div>
+      </SafeCentered>
 
-      {/* Tipografía cinética centrada */}
-      <KineticTitle frame={frame} fps={fps} />
+      {/* Fase 2 — ¿LA ESCUCHARÍAS CON AUDÍFONOS? + caja SÍ/NO */}
+      <SafeCentered top={352} maxWidth={720} zIndex={30}>
+        <div
+          style={{
+            fontFamily: FONT_MONO,
+            fontSize: 44,
+            fontWeight: 900,
+            letterSpacing: 1,
+            lineHeight: 1.06,
+            color: "#FDE047",
+            opacity: t2,
+            transform: `scale(${0.9 + t2 * 0.1}) translateY(${(1 - t2) * 18}px)`,
+            textShadow: "0 2px 14px rgba(0,0,0,0.9), 0 0 40px rgba(253,224,71,0.45)",
+          }}
+        >
+          ¿LA ESCUCHARÍAS
+          <br />
+          CON AUDÍFONOS?
+        </div>
+      </SafeCentered>
 
-      {/* Viñeta */}
-      <AbsoluteFill
-        style={{
-          background: "radial-gradient(ellipse at center, transparent 56%, rgba(2,3,5,0.45) 100%)",
-          pointerEvents: "none",
-        }}
-      />
+      {/* Caja de diálogo retro ¿ SÍ · NO (justo debajo, en top 490) */}
+      <SafeCentered top={490} maxWidth={360} zIndex={30}>
+        <div style={{ opacity: t2 }}>
+          <PokemonDialogBox
+            lines={["\u25BA S\u00CD     NO"]}
+            variant="classic"
+            width={320}
+            showArrow={false}
+            localFrame={f}
+          />
+        </div>
+      </SafeCentered>
     </AbsoluteFill>
   );
 };

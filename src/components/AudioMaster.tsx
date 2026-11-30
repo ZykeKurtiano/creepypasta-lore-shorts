@@ -4,21 +4,21 @@ import { TRANSCRIPT_WORDS } from "../data/transcript";
 import { FPS, NARRATION_DURATION_SEC, TOTAL_FRAMES } from "../data/episodeConfig";
 
 /**
- * AudioMaster — Mezcla de audio del episodio (Estándar v9):
+ * AudioMaster — Mezcla de audio del episodio (Estándar v10):
  *  - narracion.mp3 a volumen constante 1.0.
- *  - musica_terror.mp3 (piano de Pueblo Lavanda, normalizado a -14 dBFS RMS)
- *    con ducking suave 0.30 ↔ 0.58: 0.30 con voz activa, subida suave a 0.58
- *    en pausas dramáticas (>= 0.36 s) y en el cierre final, con fundido
- *    limpio a 0.0 en los últimos 28 frames (TOTAL_FRAMES - 28 → TOTAL_FRAMES).
- *  - 4 SFX locales con <Sequence> + <Audio> en arranque, menciones, golpes
- *    y transiciones.
+ *  - musica_terror.mp3 (piano de Pueblo Lavanda, ya normalizado a -22 dBFS RMS
+ *    con EQ de voz) con ducking muy respetuoso 0.12 (voz) ↔ 0.26 (pausas
+ *    >= 0.36 s), suavizado con media móvil de 12 frames (-6..+6) y fundido
+ *    limpio a 0.0 en los últimos 30 frames (TOTAL_FRAMES - 30 → TOTAL_FRAMES).
+ *  - 4 SFX suaves (volumen máximo 0.15–0.20) con <Sequence> + <Audio>:
+ *      gb_blip, lavender_swell, cartridge_glitch, deep_boom.
  */
 
-const MUSIC_VOICE = 0.3;
-const MUSIC_PAUSE = 0.58;
+const MUSIC_VOICE = 0.12;
+const MUSIC_PAUSE = 0.26;
 const MIN_PAUSE_SEC = 0.36;
 const RAMP_SEC = 0.35;
-const FINAL_FADE_FRAMES = 28;
+const FINAL_FADE_FRAMES = 30;
 const FINAL_FADE_START = TOTAL_FRAMES - FINAL_FADE_FRAMES;
 
 const LAST_WORD_END = TRANSCRIPT_WORDS.reduce(
@@ -63,7 +63,7 @@ function rawTargetAt(t: number): number {
   return MUSIC_VOICE + (MUSIC_PAUSE - MUSIC_VOICE) * k;
 }
 
-// Objetivos suavizados (media móvil ±3 frames → ataque/relajación ~0.2 s).
+// Objetivos suavizados (media móvil ±6 frames → ventana de 12 frames).
 const SMOOTHED_TARGETS: number[] = (() => {
   const raw: number[] = [];
   for (let f = 0; f <= TOTAL_FRAMES; f++) {
@@ -73,7 +73,7 @@ const SMOOTHED_TARGETS: number[] = (() => {
   for (let f = 0; f <= TOTAL_FRAMES; f++) {
     let sum = 0;
     let n = 0;
-    for (let d = -3; d <= 3; d++) {
+    for (let d = -6; d <= 6; d++) {
       const idx = Math.min(TOTAL_FRAMES, Math.max(0, f + d));
       sum += raw[idx];
       n++;
@@ -85,7 +85,7 @@ const SMOOTHED_TARGETS: number[] = (() => {
 
 /**
  * Volumen de la música para un frame dado.
- * Ducking 0.30 (voz) ↔ 0.58 (pausas y cierre), fundido final a 0.0.
+ * Ducking 0.12 (voz) ↔ 0.26 (pausas y cierre), fundido final a 0.0.
  */
 export const computeDuckedMusicVolume = (
   frame: number,
@@ -108,26 +108,27 @@ export const computeDuckedMusicVolume = (
   return Math.max(0, vol);
 };
 
-/** SFX con sus puntos de disparo exactos (frames globales @ 30 fps). */
+/** SFX suaves con sus puntos de disparo exactos (frames globales @ 30 fps). */
 const SFX: Array<{ file: string; at: number; volume: number }> = [
-  // gameboy_chime.mp3 — arranque, mención 1996/Game Boy, apagado de pantalla.
-  { file: "sfx/gameboy_chime.mp3", at: 14, volume: 0.45 },
-  { file: "sfx/gameboy_chime.mp3", at: 230, volume: 0.4 },
-  { file: "sfx/gameboy_chime.mp3", at: 2095, volume: 0.34 },
+  // gb_blip.mp3 — arranque, mención 1996/Game Boy, ventana partida guardada,
+  // cierre pantalla apagada.
+  { file: "sfx/gb_blip.mp3", at: 14, volume: 0.17 },
+  { file: "sfx/gb_blip.mp3", at: 230, volume: 0.16 },
+  { file: "sfx/gb_blip.mp3", at: 966, volume: 0.16 },
+  { file: "sfx/gb_blip.mp3", at: 2090, volume: 0.15 },
 
-  // deep_boom.mp3 — golpes de revelación y transiciones.
-  { file: "sfx/deep_boom.mp3", at: 516, volume: 0.52 },
-  { file: "sfx/deep_boom.mp3", at: 554, volume: 0.42 },
-  { file: "sfx/deep_boom.mp3", at: 942, volume: 0.46 },
-  { file: "sfx/deep_boom.mp3", at: 1510, volume: 0.48 },
-  { file: "sfx/deep_boom.mp3", at: 2143, volume: 0.52 },
+  // lavender_swell.mp3 — entrada Escena 2 y Escena 5.
+  { file: "sfx/lavender_swell.mp3", at: 556, volume: 0.18 },
+  { file: "sfx/lavender_swell.mp3", at: 1919, volume: 0.18 },
 
-  // binaural_ring.mp3 — frecuencias agudas/binaurales.
-  { file: "sfx/binaural_ring.mp3", at: 1082, volume: 0.44 },
-  { file: "sfx/binaural_ring.mp3", at: 1750, volume: 0.3 },
+  // cartridge_glitch.mp3 — corte Código 731 en Escena 3.
+  { file: "sfx/cartridge_glitch.mp3", at: 1320, volume: 0.18 },
 
-  // glitch_731.mp3 — interferencia del Código 731.
-  { file: "sfx/glitch_731.mp3", at: 1348, volume: 0.5 },
+  // deep_boom.mp3 — golpes de revelación y cortes.
+  { file: "sfx/deep_boom.mp3", at: 516, volume: 0.2 },
+  { file: "sfx/deep_boom.mp3", at: 942, volume: 0.18 },
+  { file: "sfx/deep_boom.mp3", at: 1512, volume: 0.18 },
+  { file: "sfx/deep_boom.mp3", at: 2145, volume: 0.2 },
 ];
 
 export const AudioMaster: React.FC = () => {

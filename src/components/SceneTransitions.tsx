@@ -8,19 +8,19 @@ import {
 import { FONT_MONO } from "./SafeZone";
 
 /**
- * SceneTransitions — Transiciones limpias ancladas a objetos (Estándar v9),
+ * SceneTransitions — Transiciones limpias ancladas a objetos (Estándar v10, SIN SHAKE),
  * exactamente en las 5 fronteras de `SCENES` (frames globales):
  *
- *  - 556  (Escena 1 → 2) Screen-Dive Zoom: zoom inmersivo entrando en el marco
- *         verde-negro #84CC16/#040507 de la pantalla de Game Boy (16 frames).
- *  - 1082 (Escena 2 → 3) Barrido de onda sonora violeta #A78BFA/#C084FC
- *         horizontal con estela suave (14 frames).
- *  - 1512 (Escena 3 → 4) Carpetazo / Page-Flip: barrido rígido tipo expediente
- *         con borde iluminado girando hacia el Archivo 047 (14 frames).
- *  - 1919 (Escena 4 → 5) Zoom-Out suave apagando consola: colapso horizontal
- *         a un punto blanco-lavanda y fundido al cuarto oscuro (14 frames).
- *  - 2145 (Escena 5 → 6) Divisor diagonal violeta/índigo #A78BFA/#4F46E5 que
- *         corta el encuadre y abre la pantalla dividida final (16 frames).
+ *  - 556  (Escena 1 → 2) Zoom limpio entrando en la pantalla verde Game Boy
+ *         (#8BAC0F / #0F380F, 14 frames).
+ *  - 1082 (Escena 2 → 3) Barrido limpio de líneas verdes de Game Boy
+ *         (#8BAC0F / #306230, 14 frames).
+ *  - 1512 (Escena 3 → 4) Deslizamiento limpio tipo carpeta/expediente hacia
+ *         el Archivo 047 (14 frames).
+ *  - 1919 (Escena 4 → 5) Apagado limpio de pantalla de Game Boy: línea
+ *         horizontal verde-blanca contrayéndose suavemente al centro (14 frames).
+ *  - 2145 (Escena 5 → 6) Divisor diagonal limpio morado/verde retro
+ *         (#A78BFA / #8BAC0F, 16 frames).
  */
 
 /** Progreso 0→1 de una transición de `dur` frames centrada en `center`. */
@@ -35,19 +35,17 @@ const windowProgress = (
   });
 
 const ScreenDive: React.FC<{ p: number }> = ({ p }) => {
-  // El marco de la pantalla crece hasta tragarse la cámara.
-  const scale = interpolate(p, [0, 1], [0.22, 3.2], {
+  // El marco de la pantalla verde crece hasta tragarse la cámara.
+  const scale = interpolate(p, [0, 1], [0.22, 3.4], {
     easing: Easing.in(Easing.cubic),
   });
-  const black = interpolate(p, [0.05, 0.55], [0, 1], {
+  const black = interpolate(p, [0.05, 0.6], [0, 1], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
   });
   return (
     <AbsoluteFill style={{ overflow: "hidden" }}>
-      {/* Fondo que se apaga hacia el interior de la pantalla */}
       <AbsoluteFill style={{ background: "#040507", opacity: black }} />
-      {/* Marco verde-negro de la pantalla de Game Boy */}
       <div
         style={{
           position: "absolute",
@@ -62,10 +60,11 @@ const ScreenDive: React.FC<{ p: number }> = ({ p }) => {
           style={{
             position: "absolute",
             inset: 0,
-            background: "#040507",
-            border: "12px solid #84CC16",
+            background: "#0F380F",
+            border: "12px solid #8BAC0F",
             borderRadius: 18,
-            boxShadow: "0 0 120px rgba(132,204,22,0.65), inset 0 0 80px rgba(132,204,22,0.25)",
+            boxShadow:
+              "0 0 120px rgba(139,172,15,0.65), inset 0 0 80px rgba(139,172,15,0.25)",
           }}
         />
         {/* Rejilla retro 8-bit del interior */}
@@ -74,7 +73,7 @@ const ScreenDive: React.FC<{ p: number }> = ({ p }) => {
             position: "absolute",
             inset: 24,
             background:
-              "repeating-linear-gradient(to bottom, rgba(132,204,22,0.16) 0 2px, transparent 2px 12px), repeating-linear-gradient(to right, rgba(132,204,22,0.12) 0 2px, transparent 2px 12px)",
+              "repeating-linear-gradient(to bottom, rgba(139,172,15,0.16) 0 2px, transparent 2px 12px), repeating-linear-gradient(to right, rgba(139,172,15,0.12) 0 2px, transparent 2px 12px)",
           }}
         />
       </div>
@@ -82,16 +81,16 @@ const ScreenDive: React.FC<{ p: number }> = ({ p }) => {
   );
 };
 
-const WaveSweep: React.FC<{ p: number }> = ({ p }) => {
-  // Barrido de onda sonora violeta con estela.
-  const crests = [0, 1, 2, 3, 4];
-  const leadX = interpolate(p, [0, 1], [-120, 1160], {
+const GbLineSweep: React.FC<{ p: number }> = ({ p }) => {
+  // Barrido limpio de líneas verdes de Game Boy (horizontal, de arriba a abajo).
+  const leadY = interpolate(p, [0, 1], [-140, 2060], {
     easing: Easing.inOut(Easing.quad),
   });
+  const trails = [0, 1, 2, 3];
   return (
     <AbsoluteFill style={{ overflow: "hidden", mixBlendMode: "screen" }}>
-      {crests.map((k) => {
-        const x = interpolate(p, [0, 1], [-260 + k * 120, 1080 + k * 60], {
+      {trails.map((k) => {
+        const y = interpolate(p, [0, 1], [-220 + k * 110, 2060 + k * 70], {
           easing: Easing.inOut(Easing.quad),
         });
         return (
@@ -99,66 +98,65 @@ const WaveSweep: React.FC<{ p: number }> = ({ p }) => {
             key={k}
             style={{
               position: "absolute",
-              top: -80,
-              left: x,
-              width: 90 + k * 30,
-              height: 2080,
+              top: y,
+              left: 0,
+              right: 0,
+              height: 30,
               background:
-                "linear-gradient(90deg, transparent, rgba(192,132,252,0.34), transparent)",
-              filter: "blur(12px)",
+                "linear-gradient(180deg, transparent, #306230, transparent)",
+              opacity: 0.5,
+              filter: "blur(3px)",
             }}
           />
         );
       })}
-      {/* Borde luminoso de la onda */}
+      {/* Línea verde brillante principal */}
       <div
         style={{
           position: "absolute",
-          top: 0,
-          left: leadX,
-          width: 6,
-          height: 1920,
+          top: leadY,
+          left: 0,
+          right: 0,
+          height: 8,
           background:
-            "linear-gradient(180deg, transparent, #A78BFA, #C084FC, transparent)",
-          boxShadow: "0 0 42px rgba(167,139,250,0.95)",
-          filter: "blur(1px)",
+            "linear-gradient(90deg, transparent, #8BAC0F, #9BBC0F, #8BAC0F, transparent)",
+          boxShadow: "0 0 50px rgba(139,172,15,0.95)",
         }}
       />
     </AbsoluteFill>
   );
 };
 
-const PageFlip: React.FC<{ p: number }> = ({ p }) => {
-  // Barrido rígido tipo expediente con borde iluminado + sello Archivo 047.
-  const x = interpolate(p, [0, 1], [-140, 1160], {
+const FileSlide: React.FC<{ p: number }> = ({ p }) => {
+  // Deslizamiento limpio tipo carpeta/expediente + sello Archivo 047.
+  const x = interpolate(p, [0, 1], [-420, 1120], {
     easing: Easing.inOut(Easing.cubic),
   });
-  const stamp = interpolate(p, [0.45, 0.72], [0, 1], {
+  const stamp = interpolate(p, [0.42, 0.7], [0, 1], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
   });
   return (
     <AbsoluteFill style={{ overflow: "hidden" }}>
-      {/* Página rígida del expediente */}
+      {/* Carpeta rígida del expediente */}
       <div
         style={{
           position: "absolute",
           top: 0,
           left: x,
-          width: 460,
+          width: 420,
           height: 1920,
           background: "linear-gradient(90deg, #0B0A18, #171426 60%, #0B0A18)",
-          transform: "skewY(-2deg)",
           boxShadow: "0 0 80px rgba(0,0,0,0.85)",
         }}
       />
-      {/* Borde iluminado que gira */}
+      {/* Borde iluminado */}
       <div
         style={{
           position: "absolute",
           top: 0,
-          left: x + 452,
-          width: 14,
+          left: x + 412,
+          width: 12,
           height: 1920,
           background: "linear-gradient(180deg, transparent, #A78BFA, transparent)",
           boxShadow: "0 0 46px rgba(167,139,250,0.9)",
@@ -202,31 +200,32 @@ const PageFlip: React.FC<{ p: number }> = ({ p }) => {
 };
 
 const ConsoleOff: React.FC<{ p: number }> = ({ p }) => {
-  // Colapso horizontal a un punto blanco-lavanda y fundido al cuarto oscuro.
+  // Línea horizontal verde-blanca contrayéndose suavemente al centro + fundido.
   const converge = interpolate(p, [0, 0.55], [0, 1], {
     easing: Easing.in(Easing.cubic),
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
   });
-  const lineGlow = interpolate(p, [0.4, 0.62, 0.8], [0, 1, 0], {
+  const lineW = interpolate(p, [0, 0.55], [1, 0], {
+    easing: Easing.inOut(Easing.cubic),
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
   });
-  const blackout = interpolate(p, [0.62, 1], [0, 1], {
+  const blackout = interpolate(p, [0.6, 1], [0, 1], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
   });
-  const barTop = converge * 905;
+  const barH = converge * 905;
   return (
-    <AbsoluteFill style={{ overflow: "hidden" }}>
-      {/* Barras negras que convergen al centro */}
+    <AbsoluteFill style={{ overflow: "hidden", background: "#020306" }}>
+      {/* Barras oscuras que convergen al centro (apagado CRT) */}
       <div
         style={{
           position: "absolute",
           left: 0,
           right: 0,
           top: 0,
-          height: barTop,
+          height: barH,
           background: "#020306",
         }}
       />
@@ -236,22 +235,22 @@ const ConsoleOff: React.FC<{ p: number }> = ({ p }) => {
           left: 0,
           right: 0,
           bottom: 0,
-          height: barTop,
+          height: barH,
           background: "#020306",
         }}
       />
-      {/* Línea blanca-lavanda de la pantalla que se apaga */}
+      {/* Línea horizontal verde-blanca contrayéndose al centro */}
       <div
         style={{
           position: "absolute",
-          left: 0,
-          right: 0,
+          left: "50%",
           top: 958,
-          height: 4,
+          width: lineW * 1080,
+          height: 6,
+          transform: "translateX(-50%)",
           background:
-            "linear-gradient(90deg, transparent, #EDE9FE, #A78BFA, transparent)",
-          boxShadow: "0 0 60px rgba(167,139,250,0.95)",
-          opacity: lineGlow,
+            "linear-gradient(90deg, #8BAC0F, #F2EFE9, #9BBC0F, #8BAC0F)",
+          boxShadow: "0 0 70px rgba(155,188,15,0.95)",
         }}
       />
       {/* Fundido al cuarto oscuro */}
@@ -261,11 +260,10 @@ const ConsoleOff: React.FC<{ p: number }> = ({ p }) => {
 };
 
 const DiagonalDivider: React.FC<{ p: number }> = ({ p }) => {
-  // Haz diagonal que corta el encuadre y abre la pantalla dividida.
+  // Haz diagonal morado/verde retro que corta el encuadre.
   const t = interpolate(p, [0, 1], [-0.5, 1.5], {
     easing: Easing.inOut(Easing.quad),
   });
-  // Línea que recorre de esquina inferior-izquierda a superior-derecha.
   const x0 = -300;
   const y0 = 1620;
   const x1 = 1380;
@@ -274,7 +272,7 @@ const DiagonalDivider: React.FC<{ p: number }> = ({ p }) => {
   const by = y0 + (y1 - y0) * t;
   return (
     <AbsoluteFill style={{ overflow: "hidden", mixBlendMode: "screen" }}>
-      {/* Estela diagonal */}
+      {/* Estela diagonal morado/verde */}
       <div
         style={{
           position: "absolute",
@@ -283,7 +281,7 @@ const DiagonalDivider: React.FC<{ p: number }> = ({ p }) => {
           top: 0,
           bottom: 0,
           background:
-            "linear-gradient(115deg, transparent 42%, rgba(167,139,250,0.28) 50%, rgba(79,70,229,0.28) 58%, transparent 66%)",
+            "linear-gradient(115deg, transparent 42%, rgba(167,139,250,0.28) 50%, rgba(139,172,15,0.28) 58%, transparent 66%)",
           opacity: interpolate(p, [0, 1], [0, 1]),
         }}
       />
@@ -296,7 +294,7 @@ const DiagonalDivider: React.FC<{ p: number }> = ({ p }) => {
           left: bx - 15,
           top: by - 1300,
           background:
-            "linear-gradient(180deg, transparent, #A78BFA, #4F46E5, transparent)",
+            "linear-gradient(180deg, transparent, #A78BFA, #8BAC0F, transparent)",
           transform: "rotate(45deg)",
           transformOrigin: "center",
           boxShadow: "0 0 70px rgba(167,139,250,0.9)",
@@ -310,7 +308,7 @@ const DiagonalDivider: React.FC<{ p: number }> = ({ p }) => {
 export const SceneTransitions: React.FC = () => {
   const frame = useCurrentFrame();
 
-  const p556 = windowProgress(frame, 556, 16);
+  const p556 = windowProgress(frame, 556, 14);
   const p1082 = windowProgress(frame, 1082, 14);
   const p1512 = windowProgress(frame, 1512, 14);
   const p1919 = windowProgress(frame, 1919, 14);
@@ -319,8 +317,8 @@ export const SceneTransitions: React.FC = () => {
   return (
     <AbsoluteFill style={{ zIndex: 20, pointerEvents: "none" }}>
       {p556 > 0 && p556 < 1 ? <ScreenDive p={p556} /> : null}
-      {p1082 > 0 && p1082 < 1 ? <WaveSweep p={p1082} /> : null}
-      {p1512 > 0 && p1512 < 1 ? <PageFlip p={p1512} /> : null}
+      {p1082 > 0 && p1082 < 1 ? <GbLineSweep p={p1082} /> : null}
+      {p1512 > 0 && p1512 < 1 ? <FileSlide p={p1512} /> : null}
       {p1919 > 0 && p1919 < 1 ? <ConsoleOff p={p1919} /> : null}
       {p2145 > 0 && p2145 < 1 ? <DiagonalDivider p={p2145} /> : null}
     </AbsoluteFill>

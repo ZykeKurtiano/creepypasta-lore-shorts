@@ -2,261 +2,301 @@ import React from "react";
 import {
   AbsoluteFill,
   Easing,
-  Img,
   interpolate,
-  random,
-  staticFile,
   useCurrentFrame,
 } from "remotion";
+import { FONT_MONO } from "../components/SafeZone";
+import { GameBoyDMG } from "../components/stock/GameBoyProps";
 import { HumanBase } from "../components/stock/HumanBase";
-import { LavenderGhostRig } from "../components/stock/LavenderGhostRig";
-import { FONT_MONO, SafeCentered } from "../components/SafeZone";
+import { PokemonTowerGhost } from "../components/stock/PokemonTowerGhost";
 
 /**
- * Scene5EmptyVoid (frames 1919–2145, local 0–226) — El Vacío Después de Apagar
- * la Consola.
+ * Scene5EmptyVoid — El Vacío Después de Apagar la Consola
+ * (frames 1919–2145, local 0–226).
  *
- * Habitación nocturna silenciosa: niño sentado en la cama con mirada perdida
- * (hollow_stare), una Game Boy apagada sobre la mesa de noche con LED que se
- * apaga, ondas tenues de piano flotando y el espectro insinuándose detrás como
- * metáfora de la melancolía silenciosa. Cierre con Macro-Zoom cinematográfico
- * (1.0x → 2.4x) hacia el rostro y la mirada perdida.
+ * Habitación nocturna lavanda 100% vectorial: pared morada, ventana nocturna,
+ * suelo oscuro, cama dibujada al centro-izquierda y buró a la derecha.
+ *  - Game Boy apagada (LED oscuro) sobre el buró.
+ *  - Niño sentado de verdad en el borde del colchón (pose sit_bed, empty_stare).
+ *  - Mano Blanca sutil (0.45) asomando tras el hombro y espectro de la Torre
+ *    muy translúcido (0.28) al fondo.
+ *  - Notas musicales tenues flotando.
+ *  - Zoom lento 1.0x → 2.0x (Easing.inOut cubic) hacia el rostro, con
+ *    transformOrigin calibrado para mantener la cabeza estable y < y=1150.
  */
 
-const OUTLINE = "#090A12";
-
-/** Ondas de piano translúcidas flotando por el cuarto (deterministas). */
-const PIANO_WAVES = Array.from({ length: 5 }, (_, i) => ({
-  y: 460 + random(i * 19 + 4) * 560,
-  amp: 16 + random(i * 13 + 2) * 26,
-  phase: random(i * 31 + 7) * 6,
-  speed: 0.4 + random(i * 11 + 3) * 0.5,
-  len: 340 + random(i * 17 + 1) * 420,
-  op: 0.2 + random(i * 23 + 5) * 0.2,
-}));
-
-/** Game Boy apagada sobre la mesa de noche, LED apagándose (0–65). */
-const OffGameBoy: React.FC<{ frame: number }> = ({ frame }) => {
-  const led = interpolate(frame, [0, 65], [1, 0], {
-    easing: Easing.out(Easing.cubic),
-    extrapolateLeft: "clamp",
-    extrapolateRight: "clamp",
-  });
-  const smoke = interpolate(frame, [12, 90], [0, 1], {
-    extrapolateLeft: "clamp",
-    extrapolateRight: "clamp",
-  });
-  return (
-    <div style={{ position: "relative", width: 170, height: 255 }}>
-      {/* Fino rastro de humo/silencio azulado */}
-      {smoke > 0.01 &&
-        [0, 1, 2].map((i) => {
-          const rise = ((frame * (0.5 + i * 0.18) + i * 40) % 90) / 90;
-          return (
-            <div
-              key={i}
-              style={{
-                position: "absolute",
-                left: 82 + Math.sin(frame * 0.04 + i * 1.7) * (8 + i * 6),
-                bottom: 6 + rise * 70,
-                width: 8 + i * 4,
-                height: 26 + i * 10,
-                background:
-                  "linear-gradient(180deg, rgba(129,140,248,0.16), rgba(129,140,248,0))",
-                borderRadius: "50%",
-                filter: "blur(4px)",
-                opacity: smoke * (1 - rise) * 0.8,
-              }}
-            />
-          );
-        })}
-
-      <svg
-        viewBox="0 0 320 480"
-        width={170}
-        height={255}
-        style={{ overflow: "visible", opacity: 0.94 }}
-      >
-        {/* Carcasa oscura */}
-        <rect x="10" y="10" width="300" height="460" rx="36" fill="#151A26" stroke={OUTLINE} strokeWidth="5" />
-        <rect x="26" y="26" width="268" height="428" rx="28" fill="none" stroke="#2B3344" strokeWidth="2" opacity="0.6" />
-        {/* LED de encendido apagándose */}
-        <circle cx="58" cy="34" r="6" fill="#DC2626" opacity={led * 0.95} />
-        <circle cx="58" cy="34" r="11" fill="#DC2626" opacity={led * 0.28} />
-        {/* Bisel y pantalla apagada */}
-        <rect x="40" y="48" width="240" height="210" rx="16" fill="#0C0F17" stroke={OUTLINE} strokeWidth="4" />
-        <rect x="52" y="60" width="216" height="186" rx="6" fill="#05070B" stroke="#0A0C14" strokeWidth="3" />
-        {/* Reflejo apagado sutil */}
-        <rect x="52" y="60" width="216" height="186" rx="6" fill="rgba(129,140,248,0.04)" />
-        {/* Cruceta */}
-        <g fill="#202634" stroke="#0C0D12" strokeWidth="2">
-          <rect x="78" y="318" width="24" height="84" rx="6" />
-          <rect x="48" y="336" width="84" height="48" rx="6" />
-        </g>
-        {/* Botones A / B apagados */}
-        <circle cx="216" cy="316" r="22" fill="#3A2030" stroke="#0C0D12" strokeWidth="3" />
-        <circle cx="250" cy="372" r="22" fill="#3A2030" stroke="#0C0D12" strokeWidth="3" />
-      </svg>
-    </div>
-  );
-};
-
-/** Ondas de piano translúcidas (SVG). */
-const PianoWavesLayer: React.FC<{ frame: number }> = ({ frame }) => {
-  return (
-    <svg
-      width="100%"
-      height="100%"
-      viewBox="0 0 1080 1920"
-      preserveAspectRatio="none"
-      style={{ position: "absolute", inset: 0, opacity: 0.32, pointerEvents: "none" }}
-    >
-      {PIANO_WAVES.map((w, i) => {
-        let path = `M 0 ${w.y}`;
-        const steps = 26;
-        for (let s = 1; s <= steps; s++) {
-          const x = (s / steps) * 1080;
-          const yy =
-            w.y +
-            Math.sin((s / steps) * w.len * 0.02 + frame * 0.02 + w.phase) * w.amp *
-              (0.4 + 0.6 * Math.abs(Math.sin(frame * 0.02 + i)));
-          path += ` L ${x.toFixed(1)} ${yy.toFixed(1)}`;
-        }
-        return (
-          <path
-            key={i}
-            d={path}
-            fill="none"
-            stroke={i % 2 === 0 ? "#A78BFA" : "#818CF8"}
-            strokeWidth="1.6"
-            strokeLinecap="round"
-            opacity={w.op}
-          />
-        );
-      })}
-    </svg>
-  );
-};
+const NOTES = [
+  { x: 560, y: 700, s: 26, ph: 0.0, tone: "♪", c: "#A78BFA" },
+  { x: 690, y: 820, s: 20, ph: 1.6, tone: "♫", c: "#67E8F9" },
+  { x: 470, y: 880, s: 17, ph: 2.9, tone: "♪", c: "#C4B5FD" },
+  { x: 760, y: 760, s: 15, ph: 3.7, tone: "♪", c: "#A78BFA" },
+];
 
 export const Scene5EmptyVoid: React.FC = () => {
   const frame = useCurrentFrame();
+  const f = frame;
 
-  // Macro-Zoom cinematográfico (75–226) hacia el rostro y mirada perdida.
-  const macro = interpolate(frame, [75, 226], [1, 2.4], {
+  // Zoom cinematográfico lento 1.0x → 2.0x hacia el rostro.
+  const zoom = interpolate(f, [0, 226], [1, 2], {
     easing: Easing.inOut(Easing.cubic),
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
   });
 
-  // El espectro se insinúa suavemente detrás (opacity 0.15 → 0.45).
-  const ghostOpacity = interpolate(frame, [20, 90], [0.15, 0.45], {
-    extrapolateLeft: "clamp",
-    extrapolateRight: "clamp",
-  });
-  // Oscurecimiento progresivo mientras la pantalla queda apagada.
-  const dim = interpolate(frame, [0, 60], [0.1, 0.42], {
-    extrapolateLeft: "clamp",
-    extrapolateRight: "clamp",
-  });
-
-  const bgDriftX = Math.sin(frame * 0.005) * 7;
+  // Posición (en px) de la cabeza del niño para fijar el transformOrigin.
+  // Contenedor: left 300, top 787, width 360, height 640.
+  // Cabeza (HEAD_CY) ≈ 0.319 del alto → y = 787 + 204 = 991; x = 300 + 180 = 480.
+  const HEAD_X = 480;
+  const HEAD_Y = 991;
 
   return (
-    <AbsoluteFill style={{ overflow: "hidden", backgroundColor: "#040507" }}>
-      {/* Contenedor con Macro-Zoom dirigido al rostro (y ≈ 520–850) */}
+    <AbsoluteFill style={{ backgroundColor: "#141022", overflow: "hidden" }}>
+      {/* Grupo de la habitación con zoom lento hacia el rostro */}
       <AbsoluteFill
         style={{
-          transform: `scale(${macro})`,
-          transformOrigin: "540px 720px",
+          transform: `scale(${zoom})`,
+          transformOrigin: `${HEAD_X}px ${HEAD_Y}px`,
         }}
       >
-        {/* Fondo vectorial + parallax */}
-        <AbsoluteFill style={{ transform: `translate(${bgDriftX}px, 0px) scale(1.06)` }}>
-          <Img
-            src={staticFile("backgrounds/bg_s5.png")}
-            style={{ width: "100%", height: "100%", objectFit: "cover" }}
-          />
-        </AbsoluteFill>
-
-        {/* Oscurecimiento nocturno */}
+        {/* Pared morada tenue */}
         <AbsoluteFill
           style={{
-            background: `radial-gradient(ellipse at 50% 42%, rgba(4,5,7,${dim * 0.4}) 0%, rgba(4,5,7,${dim}) 100%)`,
+            background: "linear-gradient(180deg, #1E1438 0%, #141022 62%, #100D1E 100%)",
           }}
         />
 
-        {/* Espectro insinuándose detrás (melancolía silenciosa) */}
+        {/* Ventana nocturna con luna */}
         <div
           style={{
             position: "absolute",
-            left: 300,
-            top: 420,
-            width: 480,
-            height: 696,
-            opacity: ghostOpacity,
-            pointerEvents: "none",
+            left: 640,
+            top: 330,
+            width: 240,
+            height: 330,
+            borderRadius: 8,
+            background: "linear-gradient(180deg, #0E0A1C 0%, #1D1436 100%)",
+            border: "9px solid #2A1D47",
           }}
         >
-          <LavenderGhostRig
-            mode="spectral"
-            pose="whispering"
-            intensity={0.45}
-            idPrefix="s5-ghost"
-            style={{ width: "100%", height: "100%" }}
+          <div
+            style={{
+              position: "absolute",
+              left: 62,
+              top: 58,
+              width: 82,
+              height: 82,
+              borderRadius: "50%",
+              background: "#EAE4FA",
+              opacity: 0.55,
+              boxShadow: "0 0 50px rgba(167,139,250,0.4)",
+            }}
+          />
+          <div
+            style={{
+              position: "absolute",
+              left: "50%",
+              top: 0,
+              bottom: 0,
+              width: 6,
+              background: "#2A1D47",
+              transform: "translateX(-50%)",
+            }}
+          />
+          <div
+            style={{
+              position: "absolute",
+              top: "50%",
+              left: 0,
+              right: 0,
+              height: 6,
+              background: "#2A1D47",
+              transform: "translateY(-50%)",
+            }}
           />
         </div>
 
-        {/* Ondas tenues de piano flotando */}
-        <PianoWavesLayer frame={frame} />
-
-        {/* Niño sentado en la cama con mirada perdida */}
-        <div style={{ position: "absolute", left: 270, top: 520, width: 540, height: 960 }}>
-          <HumanBase
-            variant="kid_96"
-            pose="sitting_bed"
-            emotion="hollow_stare"
-            headphones
-            facing="right"
-            rimColor="#818CF8"
-            rimIntensity={0.6}
-            showShadow={false}
-            eyeLookY={-1.5}
-            idPrefix="s5-kid"
-            style={{ width: "100%", height: "100%" }}
-          />
-        </div>
-
-        {/* Game Boy apagada sobre la mesa de noche */}
-        <div style={{ position: "absolute", left: 780, top: 880, width: 170, height: 255 }}>
-          <OffGameBoy frame={frame} />
-        </div>
-
-        {/* Viñeta */}
-        <AbsoluteFill
-          style={{
-            background: "radial-gradient(ellipse at center, transparent 52%, rgba(2,3,5,0.55) 100%)",
-            pointerEvents: "none",
-          }}
-        />
-      </AbsoluteFill>
-
-      {/* Etiqueta diegética fija fuera del Macro-Zoom (zona segura, top: 360) */}
-      <SafeCentered top={360} zIndex={7}>
+        {/* Suelo oscuro */}
         <div
           style={{
-            fontFamily: FONT_MONO,
-            fontSize: 18,
-            letterSpacing: 5,
-            color: "rgba(242,239,233,0.45)",
-            opacity: interpolate(frame, [0, 40], [0, 1], {
-              extrapolateLeft: "clamp",
-              extrapolateRight: "clamp",
-            }),
+            position: "absolute",
+            left: 0,
+            right: 0,
+            top: 1400,
+            bottom: 0,
+            background: "linear-gradient(180deg, #150E26 0%, #0B0817 100%)",
           }}
-        >
-          — CONSOLA APAGADA —
+        />
+
+        {/* Espectro de la Torre Pokémon muy translúcido al fondo del cuarto */}
+        <div style={{ opacity: 0.28 }}>
+          <PokemonTowerGhost
+            mode="tower_ghost"
+            palette="lavender"
+            intensity={1}
+            localFrame={f}
+            idPrefix="s5-bg"
+            style={{
+              position: "absolute",
+              left: 560,
+              top: 560,
+              width: 320,
+              height: 384,
+            }}
+          />
         </div>
-      </SafeCentered>
+
+        {/* Cama dibujada al centro-izquierda */}
+        <div
+          style={{
+            position: "absolute",
+            left: 210,
+            top: 1180,
+            width: 500,
+            height: 46,
+            background: "#2A1D47",
+            borderRadius: "8px 8px 0 0",
+          }}
+        />
+        <div
+          style={{
+            position: "absolute",
+            left: 230,
+            top: 1220,
+            width: 460,
+            height: 150,
+            background: "linear-gradient(180deg, #C9C2D6 0%, #A79FC0 100%)",
+            borderRadius: 12,
+            boxShadow: "0 18px 40px rgba(0,0,0,0.55)",
+          }}
+        />
+        <div
+          style={{
+            position: "absolute",
+            left: 230,
+            top: 1220,
+            width: 460,
+            height: 42,
+            background: "#D8D2E8",
+            borderRadius: "12px 12px 0 0",
+          }}
+        />
+        {/* Almohada */}
+        <div
+          style={{
+            position: "absolute",
+            left: 590,
+            top: 1230,
+            width: 82,
+            height: 40,
+            background: "#E9E4F5",
+            borderRadius: 10,
+            transform: "rotate(-4deg)",
+          }}
+        />
+        {/* Manta */}
+        <div
+          style={{
+            position: "absolute",
+            left: 238,
+            top: 1330,
+            width: 444,
+            height: 60,
+            background: "#5A3D8A",
+            borderRadius: 8,
+            boxShadow: "inset 0 6px 14px rgba(0,0,0,0.35)",
+          }}
+        />
+        {/* Patas de la cama */}
+        <div style={{ position: "absolute", left: 250, top: 1370, width: 30, height: 110, background: "#1E1436" }} />
+        <div style={{ position: "absolute", left: 660, top: 1370, width: 30, height: 110, background: "#1E1436" }} />
+
+        {/* Buró / mesa de noche a la derecha */}
+        <div
+          style={{
+            position: "absolute",
+            left: 800,
+            top: 1300,
+            width: 118,
+            height: 22,
+            background: "linear-gradient(180deg, #4A3050 0%, #33213E 100%)",
+            borderRadius: 4,
+          }}
+        />
+        <div style={{ position: "absolute", left: 812, top: 1322, width: 26, height: 80, background: "#1A1030" }} />
+        <div style={{ position: "absolute", left: 886, top: 1322, width: 26, height: 80, background: "#1A1030" }} />
+
+        {/* Game Boy apagada sobre el buró (LED oscuro) */}
+        <GameBoyDMG
+          poweredOn={false}
+          screenMode="off"
+          width={108}
+          localFrame={f}
+          style={{
+            position: "absolute",
+            left: 805,
+            top: 1126,
+          }}
+        />
+
+        {/* Mano Blanca sutil asomando tras el hombro izquierdo */}
+        <div style={{ opacity: 0.45 }}>
+          <PokemonTowerGhost
+            mode="white_hand"
+            localFrame={f}
+            idPrefix="s5-hand"
+            style={{
+              position: "absolute",
+              left: 130,
+              top: 900,
+              width: 220,
+              height: 151,
+            }}
+          />
+        </div>
+
+        {/* Niño sentado de verdad en el borde del colchón */}
+        <HumanBase
+          variant="kid_96"
+          wearHeadphones
+          pose="sit_bed"
+          emotion="empty_stare"
+          facing="right"
+          rimColor="#A78BFA"
+          showShadow={false}
+          localFrame={f}
+          idPrefix="s5-kid"
+          style={{
+            position: "absolute",
+            left: 300,
+            top: 787,
+            width: 360,
+            height: 640,
+          }}
+        />
+
+        {/* Notas musicales tenues flotando */}
+        {NOTES.map((n, i) => {
+          const drift = Math.sin(f * 0.05 + n.ph) * 10;
+          const noteOpacity = 0.14 + 0.1 * Math.sin(f * 0.07 + n.ph);
+          return (
+            <div
+              key={i}
+              style={{
+                position: "absolute",
+                left: n.x + drift,
+                top: n.y - Math.sin(f * 0.04 + n.ph) * 16,
+                fontSize: n.s,
+                fontFamily: FONT_MONO,
+                color: n.c,
+                opacity: noteOpacity,
+                textShadow: `0 0 12px ${n.c}`,
+              }}
+            >
+              {n.tone}
+            </div>
+          );
+        })}
+      </AbsoluteFill>
     </AbsoluteFill>
   );
 };
