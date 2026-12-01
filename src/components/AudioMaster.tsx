@@ -6,14 +6,14 @@ import { FPS, NARRATION_DURATION_SEC, TOTAL_FRAMES } from "../data/episodeConfig
 /**
  * AudioMaster — Mezcla de audio del episodio (Estándar v11):
  *  - narracion.mp3 al volumen constante 1.0,
- *  - musica_terror.mp3 muy sutil con ducking: 0.08 con voz activa ↔ 0.18
+ *  - musica_terror.mp3 con ducking: 0.14 con voz activa ↔ 0.26
  *    en pausas (suavizado en ~12 frames usando TRANSCRIPT_WORDS), con fundido
  *    limpio a 0.0 en los últimos 45 frames,
  *  - 5 SFX suaves de public/sfx/ disparados en los frames exactos del guion.
  */
 
-const MUSIC_VOICE = 0.08;
-const MUSIC_PAUSE = 0.18;
+const MUSIC_VOICE = 0.14;
+const MUSIC_PAUSE = 0.26;
 const MIN_PAUSE_SEC = 0.4;
 const FINAL_FADE_START = TOTAL_FRAMES - 45;
 const FINAL_FADE_END = TOTAL_FRAMES;
@@ -83,7 +83,7 @@ const SMOOTHED_TARGETS: number[] = (() => {
 
 /**
  * Volumen de la música para un frame dado.
- * Ducking 0.08 (voz) ↔ 0.18 (pausas y cierre), fundido final a 0.0.
+ * Ducking 0.14 (voz) ↔ 0.26 (pausas y cierre), fundido final a 0.0.
  */
 export const computeDuckedMusicVolume = (
   frame: number,
