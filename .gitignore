@@ -3,6 +3,8 @@ node_modules/
 
 # Preview & temporary renders
 .preview/
+.prompts/
+public/godzillanes-music.*
 *.mp4
 *.tmp
 *.bak

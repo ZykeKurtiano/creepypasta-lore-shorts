@@ -4,19 +4,20 @@ import { TRANSCRIPT_WORDS } from "../data/transcript";
 import { FPS, NARRATION_DURATION_SEC, TOTAL_FRAMES } from "../data/episodeConfig";
 
 /**
- * AudioMaster — Mezcla de audio del episodio:
- *  - narracion.mp3 al volumen 1.0 constante,
- *  - musica_terror.mp3 con ducking: 0.12 con voz activa, subida suave a
- *    0.35 en pausas (>= 0.40s) y en el cierre final (frames 1526–1583),
- *    con fundido limpio a 0.0 en los últimos 18 frames (1565–1583),
- *  - SFX con <Sequence> + <Audio> en cortes e impactos.
+ * AudioMaster — Mezcla de audio del episodio (Estándar v11):
+ *  - narracion.mp3 al volumen constante 1.0,
+ *  - musica_terror.mp3 muy sutil con ducking: 0.08 con voz activa ↔ 0.18
+ *    en pausas (suavizado en ~12 frames usando TRANSCRIPT_WORDS), con fundido
+ *    limpio a 0.0 en los últimos 45 frames,
+ *  - 5 SFX suaves de public/sfx/ disparados en los frames exactos del guion.
  */
 
-const MUSIC_VOICE = 0.12;
-const MUSIC_PAUSE = 0.35;
+const MUSIC_VOICE = 0.08;
+const MUSIC_PAUSE = 0.18;
 const MIN_PAUSE_SEC = 0.4;
-const FINAL_FADE_START = 1565;
-const FINAL_FADE_END = 1583;
+const FINAL_FADE_START = TOTAL_FRAMES - 45;
+const FINAL_FADE_END = TOTAL_FRAMES;
+const SMOOTH_HALF = 6; // ventana de suavizado ±6 frames (~12 frames)
 
 const LAST_WORD_END = TRANSCRIPT_WORDS.reduce(
   (max, w) => Math.max(max, w.end),
@@ -60,7 +61,7 @@ function rawTargetAt(t: number): number {
   return MUSIC_VOICE + (MUSIC_PAUSE - MUSIC_VOICE) * k;
 }
 
-// Objetivos suavizados (media móvil ±3 frames → ataque/relajación ~0.2 s).
+// Objetivos suavizados (media móvil ±6 frames → ataque/relajación ~0.4 s).
 const SMOOTHED_TARGETS: number[] = (() => {
   const raw: number[] = [];
   for (let f = 0; f <= TOTAL_FRAMES; f++) {
@@ -70,7 +71,7 @@ const SMOOTHED_TARGETS: number[] = (() => {
   for (let f = 0; f <= TOTAL_FRAMES; f++) {
     let sum = 0;
     let n = 0;
-    for (let d = -3; d <= 3; d++) {
+    for (let d = -SMOOTH_HALF; d <= SMOOTH_HALF; d++) {
       const idx = Math.min(TOTAL_FRAMES, Math.max(0, f + d));
       sum += raw[idx];
       n++;
@@ -82,7 +83,7 @@ const SMOOTHED_TARGETS: number[] = (() => {
 
 /**
  * Volumen de la música para un frame dado.
- * Ducking 0.12 (voz) ↔ 0.35 (pausas y cierre), fundido final a 0.0.
+ * Ducking 0.08 (voz) ↔ 0.18 (pausas y cierre), fundido final a 0.0.
  */
 export const computeDuckedMusicVolume = (
   frame: number,
@@ -96,14 +97,33 @@ export const computeDuckedMusicVolume = (
     vol = rawTargetAt(f / fps);
   }
   if (f >= FINAL_FADE_START) {
-    vol *=
-      interpolate(f, [FINAL_FADE_START, FINAL_FADE_END], [1, 0], {
-        extrapolateLeft: "clamp",
-        extrapolateRight: "clamp",
-      });
+    vol *= interpolate(f, [FINAL_FADE_START, FINAL_FADE_END], [1, 0], {
+      extrapolateLeft: "clamp",
+      extrapolateRight: "clamp",
+    });
   }
   return Math.max(0, vol);
 };
+
+/** SFX suaves (lowpass <= 2000 Hz, -16 dBFS) en los frames exactos del guion. */
+const SFX: Array<{ file: string; at: number; volume: number }> = [
+  // Escena 1: Zach recibe/inserta el cartucho.
+  { file: "sfx/nes_insert.mp3", at: 625, volume: 0.26 },
+  // Escena 2: Gezora se corrompe.
+  { file: "sfx/glitch_corrupt.mp3", at: 845, volume: 0.25 },
+  // Escena 6: Face se derrite (toque sutil).
+  { file: "sfx/glitch_corrupt.mp3", at: 2825, volume: 0.22 },
+  // Escena 4: aparece RUN.
+  { file: "sfx/heartbeat_run.mp3", at: 1845, volume: 0.26 },
+  // Escena 6: dolor real.
+  { file: "sfx/heartbeat_run.mp3", at: 2880, volume: 0.24 },
+  // Escena 4: RED emerge entre llamas.
+  { file: "sfx/red_roar_boom.mp3", at: 1920, volume: 0.28 },
+  // Escena 5: RED ataca al ángel.
+  { file: "sfx/red_roar_boom.mp3", at: 2675, volume: 0.25 },
+  // Escena 7: Acacius libera el rayo dorado.
+  { file: "sfx/holy_beam.mp3", at: 3240, volume: 0.28 },
+];
 
 export const AudioMaster: React.FC = () => {
   return (
@@ -111,44 +131,18 @@ export const AudioMaster: React.FC = () => {
       {/* Locución principal */}
       <Audio src={staticFile("narracion.mp3")} volume={1.0} />
 
-      {/* Música dark ambient con ducking */}
+      {/* Música dark ambient con ducking suave */}
       <Audio
         src={staticFile("musica_terror.mp3")}
         volume={(f) => computeDuckedMusicVolume(f)}
       />
 
-      {/* SFX: flash de cámara */}
-      <Sequence from={136}>
-        <Audio src={staticFile("sfx/camera_flash.mp3")} volume={0.58} />
-      </Sequence>
-      <Sequence from={258}>
-        <Audio src={staticFile("sfx/camera_flash.mp3")} volume={0.38} />
-      </Sequence>
-      <Sequence from={1346}>
-        <Audio src={staticFile("sfx/camera_flash.mp3")} volume={0.48} />
-      </Sequence>
-
-      {/* SFX: estática VHS en cortes de acto */}
-      <Sequence from={486}>
-        <Audio src={staticFile("sfx/vhs_glitch.mp3")} volume={0.42} />
-      </Sequence>
-      <Sequence from={844}>
-        <Audio src={staticFile("sfx/vhs_glitch.mp3")} volume={0.36} />
-      </Sequence>
-      <Sequence from={1110}>
-        <Audio src={staticFile("sfx/vhs_glitch.mp3")} volume={0.42} />
-      </Sequence>
-
-      {/* SFX: golpe subgrave en revelaciones clave */}
-      <Sequence from={422}>
-        <Audio src={staticFile("sfx/deep_growl_boom.mp3")} volume={0.45} />
-      </Sequence>
-      <Sequence from={1272}>
-        <Audio src={staticFile("sfx/deep_growl_boom.mp3")} volume={0.58} />
-      </Sequence>
-      <Sequence from={1462}>
-        <Audio src={staticFile("sfx/deep_growl_boom.mp3")} volume={0.62} />
-      </Sequence>
+      {/* SFX suaves en los frames exactos del guion */}
+      {SFX.map((s, i) => (
+        <Sequence key={i} from={s.at}>
+          <Audio src={staticFile(s.file)} volume={s.volume} />
+        </Sequence>
+      ))}
     </>
   );
 };
