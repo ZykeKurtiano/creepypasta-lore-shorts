@@ -1,153 +1,105 @@
 import React from "react";
-import { Audio, interpolate, Sequence, staticFile } from "remotion";
+import { Audio, Sequence, interpolate, staticFile } from "remotion";
+import { FPS, SCENES, TOTAL_FRAMES } from "../data/episodeConfig";
 import { TRANSCRIPT_WORDS } from "../data/transcript";
-import { FPS, NARRATION_DURATION_SEC, TOTAL_FRAMES } from "../data/episodeConfig";
 
 /**
- * AudioMaster — Mezcla de audio del episodio:
- *  - narracion.mp3 al volumen 1.0 constante,
- *  - musica_terror.mp3 con ducking: 0.12 con voz activa, subida suave a
- *    0.35 en pausas (>= 0.40s) y en el cierre final (frames 1526–1583),
- *    con fundido limpio a 0.0 en los últimos 18 frames (1565–1583),
- *  - SFX con <Sequence> + <Audio> en cortes e impactos.
+ * AudioMaster v11 — Mezcla Balanceada sin Agudos Molestos.
+ *
+ * - public/narracion.mp3: volumen constante 1.0
+ * - public/musica_terror.mp3 (-21 dBFS RMS): ducking 0.14 bajo voz <-> 0.26 en pausas
+ *   suavizado en 12 frames (0.4 s) + fundido final a 0.0.
+ * - 5 SFX suaves (<= 2000 Hz, -16 dBFS RMS) disparados en 0.22–0.28.
  */
 
-const MUSIC_VOICE = 0.12;
-const MUSIC_PAUSE = 0.35;
-const MIN_PAUSE_SEC = 0.4;
-const FINAL_FADE_START = 1565;
-const FINAL_FADE_END = 1583;
+function computeMusicVolume(frame: number): number {
+  const t = frame / FPS;
+  const smoothSec = 12 / FPS; // 12 frames = 0.40s suavizado
 
-const LAST_WORD_END = TRANSCRIPT_WORDS.reduce(
-  (max, w) => Math.max(max, w.end),
-  0
-);
-
-function rawTargetAt(t: number): number {
-  // ¿Voz activa en este instante?
-  for (const w of TRANSCRIPT_WORDS) {
-    if (t >= w.start && t < w.end) {
-      return MUSIC_VOICE;
+  // Medir cercanía a cualquier palabra narrada
+  let minGap = 999;
+  for (let i = 0; i < TRANSCRIPT_WORDS.length; i++) {
+    const w = TRANSCRIPT_WORDS[i];
+    if (t >= w.start && t <= w.end) {
+      minGap = 0;
+      break;
+    }
+    const gap = t < w.start ? w.start - t : t - w.end;
+    if (gap < minGap) {
+      minGap = gap;
     }
   }
 
-  // Cierre final: tras la última palabra, sostener el nivel de pausa.
-  if (t >= LAST_WORD_END) {
-    return MUSIC_PAUSE;
-  }
+  // 0.14 cuando habla el narrador <-> 0.26 en pausas reales (> 0.40s)
+  const ducked = interpolate(minGap, [0.05, smoothSec], [0.14, 0.26], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
 
-  // Localizar el hueco de silencio actual.
-  let gapStart = 0;
-  let gapEnd = NARRATION_DURATION_SEC;
-  for (const w of TRANSCRIPT_WORDS) {
-    if (w.end <= t && w.end > gapStart) {
-      gapStart = w.end;
+  // Fade in inicial suave (15 frames) y fade out limpio final (40 frames)
+  const fadeIn = interpolate(frame, [0, 15], [0.04, 1], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
+  const fadeOut = interpolate(
+    frame,
+    [TOTAL_FRAMES - 42, TOTAL_FRAMES - 4],
+    [1, 0],
+    {
+      extrapolateLeft: "clamp",
+      extrapolateRight: "clamp",
     }
-    if (w.start > t && w.start < gapEnd) {
-      gapEnd = w.start;
-    }
-  }
+  );
 
-  const gapLen = gapEnd - gapStart;
-  if (gapLen < MIN_PAUSE_SEC) {
-    return MUSIC_VOICE;
-  }
-
-  // Rampas suaves de entrada/salida de la pausa (0.35 s cada una).
-  const into = Math.min(1, (t - gapStart) / 0.35);
-  const out = Math.min(1, (gapEnd - t) / 0.35);
-  const k = Math.max(0, Math.min(into, out));
-  return MUSIC_VOICE + (MUSIC_PAUSE - MUSIC_VOICE) * k;
+  return ducked * fadeIn * fadeOut;
 }
-
-// Objetivos suavizados (media móvil ±3 frames → ataque/relajación ~0.2 s).
-const SMOOTHED_TARGETS: number[] = (() => {
-  const raw: number[] = [];
-  for (let f = 0; f <= TOTAL_FRAMES; f++) {
-    raw.push(rawTargetAt(f / FPS));
-  }
-  const out: number[] = [];
-  for (let f = 0; f <= TOTAL_FRAMES; f++) {
-    let sum = 0;
-    let n = 0;
-    for (let d = -3; d <= 3; d++) {
-      const idx = Math.min(TOTAL_FRAMES, Math.max(0, f + d));
-      sum += raw[idx];
-      n++;
-    }
-    out.push(sum / n);
-  }
-  return out;
-})();
-
-/**
- * Volumen de la música para un frame dado.
- * Ducking 0.12 (voz) ↔ 0.35 (pausas y cierre), fundido final a 0.0.
- */
-export const computeDuckedMusicVolume = (
-  frame: number,
-  fps: number = FPS
-): number => {
-  const f = Math.round(frame);
-  let vol: number;
-  if (fps === FPS) {
-    vol = SMOOTHED_TARGETS[Math.min(TOTAL_FRAMES, Math.max(0, f))];
-  } else {
-    vol = rawTargetAt(f / fps);
-  }
-  if (f >= FINAL_FADE_START) {
-    vol *=
-      interpolate(f, [FINAL_FADE_START, FINAL_FADE_END], [1, 0], {
-        extrapolateLeft: "clamp",
-        extrapolateRight: "clamp",
-      });
-  }
-  return Math.max(0, vol);
-};
 
 export const AudioMaster: React.FC = () => {
   return (
     <>
-      {/* Locución principal */}
+      {/* 1. Narración principal (ElevenLabs eleven_v4) */}
       <Audio src={staticFile("narracion.mp3")} volume={1.0} />
 
-      {/* Música dark ambient con ducking */}
+      {/* 2. Música dark ambient 64-bit con ducking suavizado en 12 frames */}
       <Audio
         src={staticFile("musica_terror.mp3")}
-        volume={(f) => computeDuckedMusicVolume(f)}
+        volume={(f) => computeMusicVolume(f)}
       />
 
-      {/* SFX: flash de cámara */}
-      <Sequence from={136}>
-        <Audio src={staticFile("sfx/camera_flash.mp3")} volume={0.58} />
-      </Sequence>
-      <Sequence from={258}>
-        <Audio src={staticFile("sfx/camera_flash.mp3")} volume={0.38} />
-      </Sequence>
-      <Sequence from={1346}>
-        <Audio src={staticFile("sfx/camera_flash.mp3")} volume={0.48} />
+      {/* 3. SFX suaves (<= 2000 Hz, -16 dBFS) en beats exactos */}
+      {/* Escena 1: Macro-Zoom rostro vacío de La Princesa (f=832) */}
+      <Sequence from={832} durationInFrames={45}>
+        <Audio src={staticFile("sfx/glitch_polygon.mp3")} volume={0.23} />
       </Sequence>
 
-      {/* SFX: estática VHS en cortes de acto */}
-      <Sequence from={486}>
-        <Audio src={staticFile("sfx/vhs_glitch.mp3")} volume={0.42} />
-      </Sequence>
-      <Sequence from={844}>
-        <Audio src={staticFile("sfx/vhs_glitch.mp3")} volume={0.36} />
-      </Sequence>
-      <Sequence from={1110}>
-        <Audio src={staticFile("sfx/vhs_glitch.mp3")} volume={0.42} />
+      {/* Escena 2: Alarido grave-medio / ReDead drone en Bosque Kokiri (f=1145) */}
+      <Sequence from={1145} durationInFrames={78}>
+        <Audio src={staticFile("sfx/redead_drone.mp3")} volume={0.25} />
       </Sequence>
 
-      {/* SFX: golpe subgrave en revelaciones clave */}
-      <Sequence from={422}>
-        <Audio src={staticFile("sfx/deep_growl_boom.mp3")} volume={0.45} />
+      {/* Escena 2: Apagado de emergencia N64 (f=1194) */}
+      <Sequence from={1194} durationInFrames={28}>
+        <Audio src={staticFile("sfx/n64_power_click.mp3")} volume={0.28} />
       </Sequence>
-      <Sequence from={1272}>
-        <Audio src={staticFile("sfx/deep_growl_boom.mp3")} volume={0.58} />
+
+      {/* Escena 4: Batalla corrupta drenando texturas de Link (f=1718) */}
+      <Sequence from={1718} durationInFrames={45}>
+        <Audio src={staticFile("sfx/glitch_polygon.mp3")} volume={0.26} />
       </Sequence>
-      <Sequence from={1462}>
-        <Audio src={staticFile("sfx/deep_growl_boom.mp3")} volume={0.62} />
+
+      {/* Escena 7: GameCube sobrecargándose / zumbando con TV apagada (f=2608) */}
+      <Sequence from={2608} durationInFrames={92}>
+        <Audio src={staticFile("sfx/gamecube_whine.mp3")} volume={0.23} />
+      </Sequence>
+
+      {/* Transición Escena 7 -> 8: Invasión del foro THE PRINCESS SOCIETY */}
+      <Sequence from={SCENES.scene8.start} durationInFrames={70}>
+        <Audio src={staticFile("sfx/forum_hijack_boom.mp3")} volume={0.27} />
+      </Sequence>
+
+      {/* Escena 8: Cierre final "apaga el juego" (f=3448) */}
+      <Sequence from={3448} durationInFrames={28}>
+        <Audio src={staticFile("sfx/n64_power_click.mp3")} volume={0.28} />
       </Sequence>
     </>
   );

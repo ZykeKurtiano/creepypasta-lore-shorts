@@ -1,13 +1,16 @@
 # Dependencies
 node_modules/
 
-# Preview & temporary renders
+# Preview, prompts & temporary renders
 .preview/
+.prompts/
 *.mp4
 *.tmp
 *.bak
 *.log
 npm-debug.log*
+public/princesa-music.*
+public/godzillanes-music.*
 
 # OS files
 .DS_Store

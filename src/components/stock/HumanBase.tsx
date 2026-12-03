@@ -1,0 +1,1407 @@
+import React from "react";
+import { useCurrentFrame } from "remotion";
+
+/**
+ * HumanBase v11 — Stock Vectorial 2.5D de Humanos con Variedad Física Real.
+ *
+ * Constantes matemáticas rígidas de anclaje (CERO extremidades despegadas):
+ *   ViewBox: 0 0 360 620 | Centro X: 180 | Piso: FLOOR_Y = 580
+ *   Conserva todos los presets existentes (player_96, zach, billy, melissa, cosbydaf)
+ *   y añade el elenco de "La Princesa" (narrator_teen, narrator_college, adam,
+ *   brian, ellie, mr_carver, dan_tester) con bodyType real (child/slim/average/broad).
+ */
+export const HUMAN_VIEWBOX = "0 0 360 620";
+export const HUMAN_CENTER_X = 180;
+export const NECK_Y = 178;
+export const SHOULDER_X = 56;
+export const SHOULDER_Y = 204;
+export const HIP_X = 40;
+export const HIP_Y = 365;
+export const FLOOR_Y = 580;
+
+export type HumanPreset =
+  // Presets previos conservados
+  | "player_96"
+  | "zach"
+  | "billy"
+  | "melissa"
+  | "cosbydaf"
+  // Presets nuevos "La Princesa"
+  | "narrator_teen"
+  | "narrator_college"
+  | "adam"
+  | "brian"
+  | "ellie"
+  | "mr_carver"
+  | "dan_tester";
+
+export type BodyType = "child" | "slim" | "average" | "broad";
+export type FaceShape = "angular" | "square" | "soft" | "oval";
+
+export type HumanEmotion =
+  | "curious"
+  | "unease"
+  | "horrified"
+  | "intense"
+  | "sad_empty"
+  | "obsessed"
+  | "shouting"
+  | "nostalgic_smile"
+  | "shock_stare"
+  | "agony_paralyzed"
+  | "melancholy"
+  | "friendly_smile"
+  | "gentle_smile"
+  | "vacant_trance";
+
+export type HumanPose =
+  | "sit_play_n64"
+  | "sit_pc_reading"
+  | "sit_shocked_recoil"
+  | "hold_knife_tense"
+  | "reach_power_off"
+  | "hold_notebook"
+  | "sit_draw_crayon"
+  | "sit_blank_empty"
+  | "draw_sketch_obsessed"
+  | "sit_stream_webcam"
+  | "yell_at_screen"
+  | "stand_tense"
+  // Poses legacy conservadas
+  | "sit_playing_focused"
+  | "sit_play_nes"
+  | "hand_cartridge"
+  | "stand_moon_trance"
+  | "paralyzed_pain"
+  | "hold_cartridge_dilemma"
+  | "draw_pixelart";
+
+export interface HumanBaseProps {
+  preset: HumanPreset;
+  pose?: HumanPose;
+  emotion?: HumanEmotion;
+  facing?: "left" | "right";
+  scale?: number;
+  x?: number;
+  y?: number;
+  /** Muestra silla/asiento integrado si la pose es sentada en escritorio */
+  showChair?: boolean;
+  /** Muestra sombra elíptica de contacto sobre FLOOR_Y */
+  showContactShadow?: boolean;
+  /** Luz de contorno ambiental (p. ej. azul CRT, rojo sangre, ámbar lámpara) */
+  rimLightColor?: string;
+  frameOverride?: number;
+}
+
+interface PresetSpec {
+  bodyType: BodyType;
+  faceShape: FaceShape;
+  skin: string;
+  skinShadow: string;
+  hair: string;
+  hairHighlight: string;
+  hairStyle:
+    | "messy_teen"
+    | "college_part"
+    | "short_spiky"
+    | "neat_side"
+    | "ponytail_girl"
+    | "disheveled_90s"
+    | "gaunt_shaggy"
+    | "long_female"
+    | "cap_short";
+  topMain: string;
+  topShadow: string;
+  topAccent: string;
+  sleeveColor: string;
+  bottomMain: string;
+  bottomShadow: string;
+  shoeMain: string;
+  shoeSole: string;
+  hasHoodieStrings?: boolean;
+  hasPocket?: boolean;
+  hasCap?: boolean;
+  hasBeanie?: boolean;
+  hasGlasses?: boolean;
+  glassesGlow?: string;
+  hasEyeBags?: boolean;
+  hasStubble?: boolean;
+  hasCollarShirt?: boolean;
+  hasRolledSleeves?: boolean;
+  hasJacketZip?: boolean;
+  hasRibbon?: boolean;
+  isVarsity?: boolean;
+  isCardiganSkirt?: boolean;
+  defaultEmotion: HumanEmotion;
+  defaultPose: HumanPose;
+}
+
+const PRESETS: Record<HumanPreset, PresetSpec> = {
+  // --- Presets previos conservados ---
+  player_96: {
+    bodyType: "average",
+    faceShape: "oval",
+    skin: "#e5c1a4",
+    skinShadow: "#c29270",
+    hair: "#2d1f18",
+    hairHighlight: "#4e362a",
+    hairStyle: "messy_teen",
+    topMain: "#2b3a4f",
+    topShadow: "#1b2636",
+    topAccent: "#475569",
+    sleeveColor: "#2b3a4f",
+    bottomMain: "#1e293b",
+    bottomShadow: "#0f172a",
+    shoeMain: "#334155",
+    shoeSole: "#e2e8f0",
+    defaultEmotion: "curious",
+    defaultPose: "sit_playing_focused",
+  },
+  zach: {
+    bodyType: "average",
+    faceShape: "angular",
+    skin: "#e6c2a5",
+    skinShadow: "#c49472",
+    hair: "#4a3020",
+    hairHighlight: "#6d4831",
+    hairStyle: "college_part",
+    topMain: "#1f2937",
+    topShadow: "#111827",
+    topAccent: "#374151",
+    sleeveColor: "#1f2937",
+    bottomMain: "#1e3a5f",
+    bottomShadow: "#132640",
+    shoeMain: "#2b3445",
+    shoeSole: "#e2e8f0",
+    hasHoodieStrings: true,
+    hasPocket: true,
+    defaultEmotion: "unease",
+    defaultPose: "sit_play_nes",
+  },
+  billy: {
+    bodyType: "broad",
+    faceShape: "square",
+    skin: "#d8a27a",
+    skinShadow: "#b37b55",
+    hair: "#241914",
+    hairHighlight: "#3f2c22",
+    hairStyle: "cap_short",
+    topMain: "#254165",
+    topShadow: "#182c47",
+    topAccent: "#e7e1d5",
+    sleeveColor: "#d9d2c5",
+    bottomMain: "#334155",
+    bottomShadow: "#1e293b",
+    shoeMain: "#7f1d1d",
+    shoeSole: "#f1f5f9",
+    hasCap: true,
+    isVarsity: true,
+    defaultEmotion: "friendly_smile",
+    defaultPose: "hand_cartridge",
+  },
+  melissa: {
+    bodyType: "slim",
+    faceShape: "soft",
+    skin: "#f1d5c3",
+    skinShadow: "#d4ab93",
+    hair: "#231718",
+    hairHighlight: "#473034",
+    hairStyle: "long_female",
+    topMain: "#9aa8d9",
+    topShadow: "#7383bd",
+    topAccent: "#eef1fa",
+    sleeveColor: "#9aa8d9",
+    bottomMain: "#1d273b",
+    bottomShadow: "#101726",
+    shoeMain: "#1e293b",
+    shoeSole: "#94a3b8",
+    isCardiganSkirt: true,
+    defaultEmotion: "vacant_trance",
+    defaultPose: "stand_moon_trance",
+  },
+  cosbydaf: {
+    bodyType: "average",
+    faceShape: "oval",
+    skin: "#e1bd9e",
+    skinShadow: "#bd916d",
+    hair: "#2b211b",
+    hairHighlight: "#4a382e",
+    hairStyle: "neat_side",
+    topMain: "#1a3c30",
+    topShadow: "#0f261e",
+    topAccent: "#2e5c4c",
+    sleeveColor: "#1a3c30",
+    bottomMain: "#27272a",
+    bottomShadow: "#18181b",
+    shoeMain: "#18181b",
+    shoeSole: "#d4d4d8",
+    hasBeanie: true,
+    hasGlasses: true,
+    hasHoodieStrings: true,
+    hasPocket: true,
+    defaultEmotion: "nostalgic_smile",
+    defaultPose: "draw_pixelart",
+  },
+
+  // --- Nuevos presets "La Princesa" ---
+  narrator_teen: {
+    bodyType: "slim",
+    faceShape: "oval",
+    skin: "#eac6aa",
+    skinShadow: "#c99b7a",
+    hair: "#4f3422",
+    hairHighlight: "#755037",
+    hairStyle: "messy_teen",
+    topMain: "#2d5a47", // camiseta verde retro
+    topShadow: "#1d3d30",
+    topAccent: "#94a3b8", // mangas raglán gris retro
+    sleeveColor: "#64748b",
+    bottomMain: "#253654",
+    bottomShadow: "#172338",
+    shoeMain: "#1e293b",
+    shoeSole: "#e2e8f0",
+    defaultEmotion: "curious",
+    defaultPose: "sit_play_n64",
+  },
+  narrator_college: {
+    bodyType: "average",
+    faceShape: "angular",
+    skin: "#e4bf9f",
+    skinShadow: "#bf916f",
+    hair: "#3c2618",
+    hairHighlight: "#5c3c28",
+    hairStyle: "college_part",
+    topMain: "#1e2430", // hoodie oscuro
+    topShadow: "#11151d",
+    topAccent: "#334155",
+    sleeveColor: "#1e2430",
+    bottomMain: "#182234",
+    bottomShadow: "#0e1522",
+    shoeMain: "#18181b",
+    shoeSole: "#cbd5e1",
+    hasHoodieStrings: true,
+    hasPocket: true,
+    defaultEmotion: "unease",
+    defaultPose: "sit_pc_reading",
+  },
+  adam: {
+    bodyType: "broad",
+    faceShape: "square",
+    skin: "#dcb08d",
+    skinShadow: "#b58460",
+    hair: "#1a1718",
+    hairHighlight: "#373134",
+    hairStyle: "short_spiky",
+    topMain: "#272329", // chamarra oscura
+    topShadow: "#141116",
+    topAccent: "#7f1d1d", // camiseta interior oscura/carmesí
+    sleeveColor: "#201c22",
+    bottomMain: "#1f2937",
+    bottomShadow: "#111827",
+    shoeMain: "#18181b",
+    shoeSole: "#64748b",
+    hasJacketZip: true,
+    hasEyeBags: true,
+    defaultEmotion: "intense",
+    defaultPose: "hold_knife_tense",
+  },
+  brian: {
+    bodyType: "average",
+    faceShape: "oval",
+    skin: "#efd0b8",
+    skinShadow: "#cc9f80",
+    hair: "#6b4c35",
+    hairHighlight: "#8f694c",
+    hairStyle: "neat_side",
+    topMain: "#cbbba0", // suéter claro beige/avena
+    topShadow: "#a19074",
+    topAccent: "#e2e8f0", // cuello camisa interior
+    sleeveColor: "#cbbba0",
+    bottomMain: "#334155",
+    bottomShadow: "#1e293b",
+    shoeMain: "#3f2e24",
+    shoeSole: "#d6d3d1",
+    hasGlasses: true,
+    hasCollarShirt: true,
+    defaultEmotion: "unease",
+    defaultPose: "hold_notebook",
+  },
+  ellie: {
+    bodyType: "child",
+    faceShape: "soft",
+    skin: "#f4d6c4",
+    skinShadow: "#d4aa92",
+    hair: "#4e2f24",
+    hairHighlight: "#784c3c",
+    hairStyle: "ponytail_girl",
+    topMain: "#c96a4b", // suéter cálido terracota/coral
+    topShadow: "#9a4a31",
+    topAccent: "#fde68a", // puños / detalle cálido
+    sleeveColor: "#c96a4b",
+    bottomMain: "#2e3d59",
+    bottomShadow: "#1c273c",
+    shoeMain: "#5c3034",
+    shoeSole: "#f8fafc",
+    hasRibbon: true,
+    defaultEmotion: "curious",
+    defaultPose: "sit_draw_crayon",
+  },
+  mr_carver: {
+    bodyType: "average",
+    faceShape: "angular",
+    skin: "#dfc0a8",
+    skinShadow: "#b59177",
+    hair: "#363338", // cabello oscuro con mechones grisáceos revueltos
+    hairHighlight: "#6b6872",
+    hairStyle: "disheveled_90s",
+    topMain: "#b8c7d4", // camisa de vestir noventera arremangada
+    topShadow: "#8a9cab",
+    topAccent: "#475569", // corbata floja
+    sleeveColor: "#b8c7d4",
+    bottomMain: "#292d38",
+    bottomShadow: "#161921",
+    shoeMain: "#1c1917",
+    shoeSole: "#57534e",
+    hasCollarShirt: true,
+    hasRolledSleeves: true,
+    hasEyeBags: true,
+    hasStubble: true,
+    defaultEmotion: "obsessed",
+    defaultPose: "draw_sketch_obsessed",
+  },
+  dan_tester: {
+    bodyType: "slim",
+    faceShape: "angular",
+    skin: "#d8bda8",
+    skinShadow: "#a98a73",
+    hair: "#241d1a",
+    hairHighlight: "#413631",
+    hairStyle: "gaunt_shaggy",
+    topMain: "#373f3a", // sudadera desgastada gris-oliva
+    topShadow: "#212724",
+    topAccent: "#525c56",
+    sleeveColor: "#373f3a",
+    bottomMain: "#1f242d",
+    bottomShadow: "#11141a",
+    shoeMain: "#18181b",
+    shoeSole: "#94a3b8",
+    hasGlasses: true,
+    glassesGlow: "#38bdf8",
+    hasEyeBags: true,
+    hasStubble: true,
+    hasHoodieStrings: true,
+    hasPocket: true,
+    defaultEmotion: "horrified",
+    defaultPose: "sit_stream_webcam",
+  },
+};
+
+function getBodyMetrics(bodyType: BodyType) {
+  switch (bodyType) {
+    case "child":
+      return {
+        shoulderHalf: SHOULDER_X * 0.68,
+        waistHalf: HIP_X * 0.72,
+        hipHalf: HIP_X * 0.8,
+        armW: 17,
+        legW: 19,
+        neckW: 17,
+        heightFactor: 0.78,
+      };
+    case "slim":
+      return {
+        shoulderHalf: SHOULDER_X * 0.8,
+        waistHalf: HIP_X * 0.76,
+        hipHalf: HIP_X * 0.9,
+        armW: 20,
+        legW: 22,
+        neckW: 20,
+        heightFactor: 0.96,
+      };
+    case "broad":
+      return {
+        shoulderHalf: SHOULDER_X * 1.24,
+        waistHalf: HIP_X * 1.22,
+        hipHalf: HIP_X * 1.16,
+        armW: 28,
+        legW: 30,
+        neckW: 28,
+        heightFactor: 1.03,
+      };
+    case "average":
+    default:
+      return {
+        shoulderHalf: SHOULDER_X,
+        waistHalf: HIP_X * 1.02,
+        hipHalf: HIP_X,
+        armW: 24,
+        legW: 26,
+        neckW: 24,
+        heightFactor: 1.0,
+      };
+  }
+}
+
+const OUTLINE = "#090c12";
+
+export const HumanBase: React.FC<HumanBaseProps> = ({
+  preset,
+  pose,
+  emotion,
+  facing = "right",
+  scale = 1,
+  x = 0,
+  y = 0,
+  showChair = false,
+  showContactShadow = true,
+  rimLightColor,
+  frameOverride,
+}) => {
+  const currentFrame = useCurrentFrame();
+  const frame = frameOverride ?? currentFrame;
+  const spec = PRESETS[preset];
+  const activePose = pose ?? spec.defaultPose;
+  const activeEmotion = emotion ?? spec.defaultEmotion;
+  const m = getBodyMetrics(spec.bodyType);
+
+  const isFloorSeated =
+    activePose === "sit_play_n64" ||
+    activePose === "sit_draw_crayon" ||
+    activePose === "sit_blank_empty";
+
+  const isDeskSeated =
+    activePose === "sit_pc_reading" ||
+    activePose === "sit_shocked_recoil" ||
+    activePose === "sit_stream_webcam" ||
+    activePose === "yell_at_screen" ||
+    activePose === "draw_sketch_obsessed" ||
+    activePose === "sit_playing_focused" ||
+    activePose === "sit_play_nes" ||
+    activePose === "paralyzed_pain" ||
+    activePose === "draw_pixelart";
+
+  // Respiración determinista (sin jitter ni shake)
+  const breathSpeed =
+    activeEmotion === "horrified" ||
+    activeEmotion === "shouting" ||
+    activeEmotion === "agony_paralyzed"
+      ? 0.22
+      : 0.065;
+  const breathAmp =
+    activeEmotion === "horrified" || activeEmotion === "shouting" ? 2.4 : 1.6;
+  const breath = Math.sin(frame * breathSpeed) * breathAmp;
+  const thumbTap = Math.sin(frame * 0.45) * 2.2;
+  const drawX = Math.sin(frame * 0.2) * 7;
+  const drawY = Math.cos(frame * 0.28) * 3.5;
+
+  const isRecoil = activePose === "sit_shocked_recoil";
+  const isLeaning =
+    activePose === "sit_pc_reading" ||
+    activePose === "draw_sketch_obsessed" ||
+    activePose === "sit_draw_crayon" ||
+    activePose === "yell_at_screen";
+
+  const torsoShiftX = isRecoil ? -12 : isLeaning ? 8 : 0;
+  const torsoShiftY =
+    (isFloorSeated ? 86 : 0) + (isRecoil ? -4 : 0) + breath;
+
+  // Parpadeo natural determinista (anulado en horror/shock/trance)
+  const blinkCycle = frame % 126;
+  const isBlinking =
+    activeEmotion !== "horrified" &&
+    activeEmotion !== "shock_stare" &&
+    activeEmotion !== "vacant_trance" &&
+    activeEmotion !== "obsessed" &&
+    activeEmotion !== "shouting" &&
+    blinkCycle >= 120 &&
+    blinkCycle <= 124;
+
+  const cx = HUMAN_CENTER_X;
+  const shoulderLeftX = cx - m.shoulderHalf + torsoShiftX;
+  const shoulderRightX = cx + m.shoulderHalf + torsoShiftX;
+  const shoulderY = SHOULDER_Y + torsoShiftY;
+  const hipLeftX = cx - m.hipHalf + torsoShiftX * 0.35;
+  const hipRightX = cx + m.hipHalf + torsoShiftX * 0.35;
+  const hipY = HIP_Y + (isFloorSeated ? 92 : 0) + breath * 0.35;
+  const neckY = NECK_Y + torsoShiftY;
+  const headCenterX = cx + torsoShiftX * 1.15;
+  const headCenterY = neckY - 36;
+
+  // Forma de cabeza según faceShape
+  const headPath = (() => {
+    switch (spec.faceShape) {
+      case "angular":
+        return `M ${headCenterX - 37} ${headCenterY - 12}
+          C ${headCenterX - 37} ${headCenterY - 46}, ${headCenterX + 37} ${headCenterY - 46}, ${headCenterX + 37} ${headCenterY - 12}
+          L ${headCenterX + 33} ${headCenterY + 24}
+          L ${headCenterX + 12} ${headCenterY + 46}
+          L ${headCenterX - 12} ${headCenterY + 46}
+          L ${headCenterX - 33} ${headCenterY + 24} Z`;
+      case "square":
+        return `M ${headCenterX - 42} ${headCenterY - 14}
+          C ${headCenterX - 42} ${headCenterY - 46}, ${headCenterX + 42} ${headCenterY - 46}, ${headCenterX + 42} ${headCenterY - 14}
+          L ${headCenterX + 39} ${headCenterY + 32}
+          Q ${headCenterX + 35} ${headCenterY + 47}, ${headCenterX + 15} ${headCenterY + 48}
+          L ${headCenterX - 15} ${headCenterY + 48}
+          Q ${headCenterX - 35} ${headCenterY + 47}, ${headCenterX - 39} ${headCenterY + 32} Z`;
+      case "soft":
+        return `M ${headCenterX - 35} ${headCenterY - 10}
+          C ${headCenterX - 36} ${headCenterY - 44}, ${headCenterX + 36} ${headCenterY - 44}, ${headCenterX + 35} ${headCenterY - 10}
+          C ${headCenterX + 34} ${headCenterY + 24}, ${headCenterX + 17} ${headCenterY + 42}, ${headCenterX} ${headCenterY + 43}
+          C ${headCenterX - 17} ${headCenterY + 42}, ${headCenterX - 34} ${headCenterY + 24}, ${headCenterX - 35} ${headCenterY - 10} Z`;
+      case "oval":
+      default:
+        return `M ${headCenterX - 36} ${headCenterY - 12}
+          C ${headCenterX - 36} ${headCenterY - 46}, ${headCenterX + 36} ${headCenterY - 46}, ${headCenterX + 36} ${headCenterY - 12}
+          C ${headCenterX + 36} ${headCenterY + 25}, ${headCenterX + 18} ${headCenterY + 46}, ${headCenterX} ${headCenterY + 46}
+          C ${headCenterX - 18} ${headCenterY + 46}, ${headCenterX - 36} ${headCenterY + 25}, ${headCenterX - 36} ${headCenterY - 12} Z`;
+    }
+  })();
+
+  const renderLegs = () => {
+    const lw = m.legW;
+    if (isFloorSeated) {
+      // Sentado con piernas cruzadas / flexionadas apoyadas firmemente sobre FLOOR_Y
+      const kneeLX = cx - 76;
+      const kneeRX = cx + 78;
+      const kneeY = FLOOR_Y - 38;
+      const footLX = cx + 18;
+      const footRX = cx - 22;
+      return (
+        <g>
+          {/* Pierna trasera/izquierda doblada al suelo */}
+          <path
+            d={`M ${hipLeftX + 8} ${hipY} Q ${kneeLX} ${kneeY - 14} ${kneeLX + 12} ${kneeY + 18} L ${footLX} ${FLOOR_Y - 10}`}
+            stroke={OUTLINE}
+            strokeWidth={lw + 8}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            fill="none"
+          />
+          <path
+            d={`M ${hipLeftX + 8} ${hipY} Q ${kneeLX} ${kneeY - 14} ${kneeLX + 12} ${kneeY + 18} L ${footLX} ${FLOOR_Y - 10}`}
+            stroke={spec.bottomShadow}
+            strokeWidth={lw}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            fill="none"
+          />
+          {/* Pierna delantera/derecha doblada al suelo */}
+          <path
+            d={`M ${hipRightX - 8} ${hipY} Q ${kneeRX} ${kneeY - 10} ${kneeRX - 10} ${kneeY + 20} L ${footRX} ${FLOOR_Y - 8}`}
+            stroke={OUTLINE}
+            strokeWidth={lw + 8}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            fill="none"
+          />
+          <path
+            d={`M ${hipRightX - 8} ${hipY} Q ${kneeRX} ${kneeY - 10} ${kneeRX - 10} ${kneeY + 20} L ${footRX} ${FLOOR_Y - 8}`}
+            stroke={spec.bottomMain}
+            strokeWidth={lw}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            fill="none"
+          />
+          {/* Zapatos descansando sobre FLOOR_Y */}
+          <ellipse cx={footLX + 8} cy={FLOOR_Y - 9} rx="22" ry="11" fill={spec.shoeMain} stroke={OUTLINE} strokeWidth="3.5" />
+          <ellipse cx={footRX - 8} cy={FLOOR_Y - 7} rx="22" ry="11" fill={spec.shoeMain} stroke={OUTLINE} strokeWidth="3.5" />
+          <path d={`M ${footRX - 28} ${FLOOR_Y - 2} L ${footRX + 12} ${FLOOR_Y - 2}`} stroke={spec.shoeSole} strokeWidth="4" strokeLinecap="round" />
+        </g>
+      );
+    }
+
+    if (isDeskSeated) {
+      // Sentado en silla/sofá con rodillas hacia delante y zapatos firmes sobre FLOOR_Y
+      const kneeLX = cx + 48;
+      const kneeRX = cx + 74;
+      const kneeY = hipY + 34;
+      const ankleLX = cx + 52;
+      const ankleRX = cx + 80;
+      const ankleY = FLOOR_Y - 14;
+      return (
+        <g>
+          {showChair && (
+            <g>
+              {/* Respaldo y asiento de silla retro anclada a FLOOR_Y */}
+              <rect x={cx - 88} y={shoulderY + 2} width="24" height="158" rx="10" fill="#273244" stroke={OUTLINE} strokeWidth="4" />
+              <rect x={cx - 84} y={hipY + 14} width="136" height="22" rx="9" fill="#334155" stroke={OUTLINE} strokeWidth="4" />
+              <rect x={cx - 24} y={hipY + 36} width="16" height={FLOOR_Y - (hipY + 52)} fill="#475569" stroke={OUTLINE} strokeWidth="3.5" />
+              <path d={`M ${cx - 72} ${FLOOR_Y - 8} L ${cx + 44} ${FLOOR_Y - 8}`} stroke="#1e293b" strokeWidth="10" strokeLinecap="round" />
+              <circle cx={cx - 64} cy={FLOOR_Y - 4} r="7" fill="#0f172a" />
+              <circle cx={cx + 36} cy={FLOOR_Y - 4} r="7" fill="#0f172a" />
+            </g>
+          )}
+          {/* Pierna trasera */}
+          <path
+            d={`M ${hipLeftX + 12} ${hipY + 4} L ${kneeLX} ${kneeY} L ${ankleLX} ${ankleY}`}
+            stroke={OUTLINE}
+            strokeWidth={lw + 8}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            fill="none"
+          />
+          <path
+            d={`M ${hipLeftX + 12} ${hipY + 4} L ${kneeLX} ${kneeY} L ${ankleLX} ${ankleY}`}
+            stroke={spec.bottomShadow}
+            strokeWidth={lw}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            fill="none"
+          />
+          {/* Pierna delantera */}
+          <path
+            d={`M ${hipRightX - 10} ${hipY + 6} L ${kneeRX} ${kneeY + 4} L ${ankleRX} ${ankleY}`}
+            stroke={OUTLINE}
+            strokeWidth={lw + 8}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            fill="none"
+          />
+          <path
+            d={`M ${hipRightX - 10} ${hipY + 6} L ${kneeRX} ${kneeY + 4} L ${ankleRX} ${ankleY}`}
+            stroke={spec.bottomMain}
+            strokeWidth={lw}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            fill="none"
+          />
+          {/* Zapatos planos sobre FLOOR_Y */}
+          <path
+            d={`M ${ankleLX - 14} ${FLOOR_Y - 22} L ${ankleLX + 28} ${FLOOR_Y - 14} Q ${ankleLX + 34} ${FLOOR_Y - 2} ${ankleLX + 24} ${FLOOR_Y - 2} L ${ankleLX - 16} ${FLOOR_Y - 2} Z`}
+            fill={spec.shoeMain}
+            stroke={OUTLINE}
+            strokeWidth="3.5"
+          />
+          <path
+            d={`M ${ankleRX - 14} ${FLOOR_Y - 22} L ${ankleRX + 30} ${FLOOR_Y - 14} Q ${ankleRX + 36} ${FLOOR_Y - 2} ${ankleRX + 26} ${FLOOR_Y - 2} L ${ankleRX - 16} ${FLOOR_Y - 2} Z`}
+            fill={spec.shoeMain}
+            stroke={OUTLINE}
+            strokeWidth="3.5"
+          />
+          <line x1={ankleRX - 14} y1={FLOOR_Y - 4} x2={ankleRX + 28} y2={FLOOR_Y - 4} stroke={spec.shoeSole} strokeWidth="4" strokeLinecap="round" />
+        </g>
+      );
+    }
+
+    // De pie firme sobre FLOOR_Y
+    const footLX = cx - m.hipHalf * 0.68;
+    const footRX = cx + m.hipHalf * 0.72;
+    const ankleY = FLOOR_Y - 14;
+    return (
+      <g>
+        {spec.isCardiganSkirt ? (
+          <path
+            d={`M ${hipLeftX - 4} ${hipY - 4} L ${hipRightX + 4} ${hipY - 4} L ${hipRightX + 18} ${hipY + 95} L ${hipLeftX - 18} ${hipY + 95} Z`}
+            fill={spec.bottomMain}
+            stroke={OUTLINE}
+            strokeWidth="4"
+          />
+        ) : null}
+        <path
+          d={`M ${hipLeftX + 12} ${hipY + 4} L ${footLX - 4} ${ankleY}`}
+          stroke={OUTLINE}
+          strokeWidth={lw + 8}
+          strokeLinecap="round"
+          fill="none"
+        />
+        <path
+          d={`M ${hipLeftX + 12} ${hipY + 4} L ${footLX - 4} ${ankleY}`}
+          stroke={spec.bottomShadow}
+          strokeWidth={lw}
+          strokeLinecap="round"
+          fill="none"
+        />
+        <path
+          d={`M ${hipRightX - 12} ${hipY + 4} L ${footRX + 4} ${ankleY}`}
+          stroke={OUTLINE}
+          strokeWidth={lw + 8}
+          strokeLinecap="round"
+          fill="none"
+        />
+        <path
+          d={`M ${hipRightX - 12} ${hipY + 4} L ${footRX + 4} ${ankleY}`}
+          stroke={spec.bottomMain}
+          strokeWidth={lw}
+          strokeLinecap="round"
+          fill="none"
+        />
+        {/* Zapatos apoyados firmes en FLOOR_Y */}
+        <path
+          d={`M ${footLX - 18} ${FLOOR_Y - 22} L ${footLX + 24} ${FLOOR_Y - 14} Q ${footLX + 30} ${FLOOR_Y - 2} ${footLX + 20} ${FLOOR_Y - 2} L ${footLX - 20} ${FLOOR_Y - 2} Z`}
+          fill={spec.shoeMain}
+          stroke={OUTLINE}
+          strokeWidth="3.5"
+        />
+        <path
+          d={`M ${footRX - 14} ${FLOOR_Y - 22} L ${footRX + 28} ${FLOOR_Y - 14} Q ${footRX + 34} ${FLOOR_Y - 2} ${footRX + 24} ${FLOOR_Y - 2} L ${footRX - 16} ${FLOOR_Y - 2} Z`}
+          fill={spec.shoeMain}
+          stroke={OUTLINE}
+          strokeWidth="3.5"
+        />
+        <line x1={footRX - 14} y1={FLOOR_Y - 4} x2={footRX + 26} y2={FLOOR_Y - 4} stroke={spec.shoeSole} strokeWidth="4" strokeLinecap="round" />
+      </g>
+    );
+  };
+
+  const renderTorso = () => {
+    const wTopL = shoulderLeftX;
+    const wTopR = shoulderRightX;
+    const wWaistL = cx - m.waistHalf + torsoShiftX * 0.5;
+    const wWaistR = cx + m.waistHalf + torsoShiftX * 0.5;
+    const hemY = hipY + 18;
+
+    return (
+      <g>
+        {/* Silueta principal del torso */}
+        <path
+          d={`M ${wTopL + 10} ${shoulderY - 8}
+             Q ${cx + torsoShiftX} ${shoulderY - 20} ${wTopR - 10} ${shoulderY - 8}
+             L ${wTopR + 4} ${shoulderY + 14}
+             L ${wWaistR + 4} ${hemY}
+             Q ${cx + torsoShiftX * 0.4} ${hemY + 10} ${wWaistL - 4} ${hemY}
+             L ${wTopL - 4} ${shoulderY + 14} Z`}
+          fill={spec.topMain}
+          stroke={OUTLINE}
+          strokeWidth="4.2"
+          strokeLinejoin="round"
+        />
+        {/* Sombra lateral 2.5D */}
+        <path
+          d={`M ${wTopL + 10} ${shoulderY - 6}
+             L ${wTopL + 30} ${shoulderY - 2}
+             L ${wWaistL + 22} ${hemY + 3}
+             L ${wWaistL - 2} ${hemY}
+             L ${wTopL - 2} ${shoulderY + 14} Z`}
+          fill={spec.topShadow}
+          opacity="0.72"
+        />
+        {/* Detalle camiseta interior / chamarra abierta (Adam) */}
+        {spec.hasJacketZip && (
+          <g>
+            <path
+              d={`M ${cx + torsoShiftX - 16} ${shoulderY - 12} L ${cx + torsoShiftX + 16} ${shoulderY - 12} L ${cx + torsoShiftX * 0.5 + 10} ${hemY + 2} L ${cx + torsoShiftX * 0.5 - 10} ${hemY + 2} Z`}
+              fill={spec.topAccent}
+              stroke={OUTLINE}
+              strokeWidth="2.5"
+            />
+            {/* Solapas */}
+            <path
+              d={`M ${cx + torsoShiftX - 24} ${shoulderY - 10} L ${cx + torsoShiftX - 10} ${shoulderY + 34} L ${cx + torsoShiftX - 30} ${shoulderY + 24} Z`}
+              fill={spec.topShadow}
+              stroke={OUTLINE}
+              strokeWidth="2.2"
+            />
+            <path
+              d={`M ${cx + torsoShiftX + 24} ${shoulderY - 10} L ${cx + torsoShiftX + 10} ${shoulderY + 34} L ${cx + torsoShiftX + 30} ${shoulderY + 24} Z`}
+              fill={spec.topShadow}
+              stroke={OUTLINE}
+              strokeWidth="2.2"
+            />
+          </g>
+        )}
+        {/* Cuello de camisa / corbata (Brian, Mr. Carver) */}
+        {spec.hasCollarShirt && (
+          <g>
+            <path
+              d={`M ${cx + torsoShiftX - 22} ${shoulderY - 12} L ${cx + torsoShiftX} ${shoulderY + 16} L ${cx + torsoShiftX + 22} ${shoulderY - 12} Z`}
+              fill="#f1f5f9"
+              stroke={OUTLINE}
+              strokeWidth="2.5"
+            />
+            {preset === "mr_carver" && (
+              <path
+                d={`M ${cx + torsoShiftX - 6} ${shoulderY + 6} L ${cx + torsoShiftX + 6} ${shoulderY + 6} L ${cx + torsoShiftX + 10} ${hemY - 22} L ${cx + torsoShiftX} ${hemY - 6} L ${cx + torsoShiftX - 9} ${hemY - 22} Z`}
+                fill={spec.topAccent}
+                stroke={OUTLINE}
+                strokeWidth="2"
+              />
+            )}
+          </g>
+        )}
+        {/* Cordones y bolsillo de hoodie */}
+        {spec.hasHoodieStrings && (
+          <g>
+            <path
+              d={`M ${cx + torsoShiftX - 12} ${shoulderY - 4} Q ${cx + torsoShiftX - 15} ${shoulderY + 28} ${cx + torsoShiftX - 10} ${shoulderY + 46}`}
+              stroke="#cbd5e1"
+              strokeWidth="3.2"
+              strokeLinecap="round"
+              fill="none"
+            />
+            <path
+              d={`M ${cx + torsoShiftX + 12} ${shoulderY - 4} Q ${cx + torsoShiftX + 15} ${shoulderY + 28} ${cx + torsoShiftX + 10} ${shoulderY + 44}`}
+              stroke="#cbd5e1"
+              strokeWidth="3.2"
+              strokeLinecap="round"
+              fill="none"
+            />
+          </g>
+        )}
+        {spec.hasPocket && (
+          <path
+            d={`M ${cx + torsoShiftX * 0.5 - 30} ${hemY - 44} L ${cx + torsoShiftX * 0.5 + 30} ${hemY - 44} L ${cx + torsoShiftX * 0.5 + 38} ${hemY - 8} L ${cx + torsoShiftX * 0.5 - 38} ${hemY - 8} Z`}
+            fill={spec.topShadow}
+            stroke={OUTLINE}
+            strokeWidth="2.5"
+            opacity="0.85"
+          />
+        )}
+        {/* Pliegues de ropa */}
+        <path
+          d={`M ${cx + torsoShiftX + 14} ${shoulderY + 42} Q ${cx + torsoShiftX + 26} ${shoulderY + 72} ${cx + torsoShiftX + 16} ${hemY - 16}`}
+          stroke={OUTLINE}
+          strokeWidth="2.4"
+          opacity="0.35"
+          fill="none"
+        />
+        {/* Rim light lateral si está activo */}
+        {rimLightColor && (
+          <path
+            d={`M ${wTopR - 6} ${shoulderY - 4} L ${wTopR + 3} ${shoulderY + 14} L ${wWaistR + 3} ${hemY - 4}`}
+            stroke={rimLightColor}
+            strokeWidth="3.2"
+            strokeLinecap="round"
+            opacity="0.72"
+            fill="none"
+          />
+        )}
+      </g>
+    );
+  };
+
+  const renderArms = () => {
+    const sw = m.armW;
+    const sleeveDrawColor = spec.hasRolledSleeves ? spec.skin : spec.sleeveColor;
+
+    const drawArmPath = (
+      sx: number,
+      sy: number,
+      ex: number,
+      ey: number,
+      hx: number,
+      hy: number
+    ) => (
+      <g>
+        <path
+          d={`M ${sx} ${sy} Q ${ex} ${ey} ${hx} ${hy}`}
+          stroke={OUTLINE}
+          strokeWidth={sw + 7}
+          strokeLinecap="round"
+          fill="none"
+        />
+        <path
+          d={`M ${sx} ${sy} Q ${ex} ${ey} ${hx} ${hy}`}
+          stroke={sleeveDrawColor}
+          strokeWidth={sw}
+          strokeLinecap="round"
+          fill="none"
+        />
+        {spec.hasRolledSleeves && (
+          <path
+            d={`M ${sx} ${sy} Q ${(sx + ex) * 0.5} ${(sy + ey) * 0.5} ${ex} ${ey}`}
+            stroke={spec.sleeveColor}
+            strokeWidth={sw + 2}
+            strokeLinecap="round"
+            fill="none"
+          />
+        )}
+      </g>
+    );
+
+    if (
+      activePose === "sit_play_n64" ||
+      activePose === "sit_play_nes" ||
+      activePose === "sit_playing_focused" ||
+      activePose === "paralyzed_pain"
+    ) {
+      const ctrlX = cx + torsoShiftX + 36;
+      const ctrlY = hipY - 34 + breath * 0.4;
+      const handLX = ctrlX - 28;
+      const handLY = ctrlY + 6;
+      const handRX = ctrlX + 26;
+      const handRY = ctrlY + 6;
+      return (
+        <g>
+          {drawArmPath(shoulderLeftX + 6, shoulderY + 10, shoulderLeftX - 8, shoulderY + 76, handLX, handLY)}
+          {drawArmPath(shoulderRightX - 6, shoulderY + 10, shoulderRightX + 18, shoulderY + 70, handRX, handRY)}
+          {/* Control Tridentado N64 */}
+          <g transform={`translate(${ctrlX - 36}, ${ctrlY - 18})`}>
+            <path
+              d="M 6 6 Q 36 -4 66 6 L 72 34 Q 64 42 56 32 L 48 22 L 42 42 Q 36 48 30 42 L 24 22 L 16 32 Q 8 42 0 34 Z"
+              fill="#64748b"
+              stroke={OUTLINE}
+              strokeWidth="3.2"
+              strokeLinejoin="round"
+            />
+            <circle cx="36" cy="24" r="5" fill="#cbd5e1" stroke={OUTLINE} strokeWidth="1.5" />
+            <circle cx="52" cy="14" r="3.5" fill="#2563eb" />
+            <circle cx="58" cy="19" r="3.5" fill="#16a34a" />
+            <circle cx="48" cy="20" r="2.8" fill="#eab308" />
+            <path d="M 36 2 C 36 -18, 78 -24, 114 -10" stroke="#0f172a" strokeWidth="3.2" fill="none" />
+          </g>
+          <circle cx={handLX} cy={handLY + thumbTap * 0.4} r={11} fill={spec.skin} stroke={OUTLINE} strokeWidth="3" />
+          <circle cx={handRX} cy={handRY - thumbTap * 0.4} r={11} fill={spec.skin} stroke={OUTLINE} strokeWidth="3" />
+        </g>
+      );
+    }
+
+    if (activePose === "hold_knife_tense") {
+      // Adam sosteniendo control/cuchillo tenso
+      const handLX = cx + torsoShiftX - 34;
+      const handLY = hipY - 26;
+      const handRX = cx + torsoShiftX + 86;
+      const handRY = shoulderY + 62 + breath * 0.5;
+      return (
+        <g>
+          {drawArmPath(shoulderLeftX + 6, shoulderY + 10, shoulderLeftX - 18, shoulderY + 80, handLX, handLY)}
+          {drawArmPath(shoulderRightX - 6, shoulderY + 10, shoulderRightX + 34, shoulderY + 68, handRX, handRY)}
+          {/* Cuchillo de cocina / defensa tenso en mano derecha */}
+          <g transform={`translate(${handRX - 4}, ${handRY - 6}) rotate(-28)`}>
+            <rect x="-12" y="-5" width="22" height="10" rx="2" fill="#1c1917" stroke={OUTLINE} strokeWidth="2.5" />
+            <path d="M 10 -6 L 62 -3 L 52 7 L 10 5 Z" fill="#cbd5e1" stroke={OUTLINE} strokeWidth="2.5" />
+            <path d="M 12 -3 L 54 -1" stroke="#f8fafc" strokeWidth="2" opacity="0.8" />
+          </g>
+          <circle cx={handLX} cy={handLY} r={12} fill={spec.skin} stroke={OUTLINE} strokeWidth="3" />
+          <circle cx={handRX} cy={handRY} r={13} fill={spec.skin} stroke={OUTLINE} strokeWidth="3" />
+        </g>
+      );
+    }
+
+    if (activePose === "hold_notebook" || activePose === "reach_power_off") {
+      const reaching = activePose === "reach_power_off";
+      const handLX = cx + torsoShiftX - 18;
+      const handLY = hipY - 38;
+      const handRX = reaching ? cx + torsoShiftX + 112 : cx + torsoShiftX + 38;
+      const handRY = reaching ? shoulderY + 44 : hipY - 36;
+      return (
+        <g>
+          {drawArmPath(shoulderLeftX + 6, shoulderY + 10, shoulderLeftX - 14, shoulderY + 74, handLX, handLY)}
+          {drawArmPath(shoulderRightX - 6, shoulderY + 10, shoulderRightX + (reaching ? 46 : 16), shoulderY + (reaching ? 46 : 74), handRX, handRY)}
+          {/* Cuaderno de notas */}
+          {!reaching && (
+            <g transform={`translate(${handLX - 8}, ${handLY - 36}) rotate(-6)`}>
+              <rect x="0" y="0" width="52" height="62" rx="3" fill="#e7e5e4" stroke={OUTLINE} strokeWidth="3" />
+              <rect x="0" y="0" width="9" height="62" fill="#1e293b" />
+              <line x1="15" y1="16" x2="44" y2="16" stroke="#64748b" strokeWidth="2.5" />
+              <line x1="15" y1="26" x2="40" y2="26" stroke="#64748b" strokeWidth="2.5" />
+              <line x1="15" y1="36" x2="45" y2="36" stroke="#dc2626" strokeWidth="2.5" />
+              <line x1="15" y1="46" x2="36" y2="46" stroke="#64748b" strokeWidth="2.5" />
+            </g>
+          )}
+          <circle cx={handLX} cy={handLY} r={11} fill={spec.skin} stroke={OUTLINE} strokeWidth="3" />
+          <circle cx={handRX} cy={handRY} r={12} fill={spec.skin} stroke={OUTLINE} strokeWidth="3" />
+        </g>
+      );
+    }
+
+    if (activePose === "sit_draw_crayon" || activePose === "draw_sketch_obsessed" || activePose === "draw_pixelart") {
+      const handLX = cx + torsoShiftX - 24;
+      const handLY = hipY - 12;
+      const handRX = cx + torsoShiftX + 54 + drawX;
+      const handRY = hipY - 16 + drawY;
+      return (
+        <g>
+          {drawArmPath(shoulderLeftX + 6, shoulderY + 10, shoulderLeftX - 16, shoulderY + 72, handLX, handLY)}
+          {drawArmPath(shoulderRightX - 6, shoulderY + 10, shoulderRightX + 24, shoulderY + 66, handRX, handRY)}
+          {/* Hoja de boceto / cuaderno sobre regazo/piso */}
+          <g transform={`translate(${cx + torsoShiftX - 30}, ${hipY - 24})`}>
+            <rect x="0" y="0" width="88" height="54" rx="2" fill="#f8fafc" stroke={OUTLINE} strokeWidth="2.8" />
+            {/* Silueta sin rostro dibujada en la hoja */}
+            <circle cx="44" cy="14" r="6" fill="none" stroke="#dc2626" strokeWidth="2" />
+            <path d="M 32 22 L 56 22 M 44 20 L 36 46 L 52 46 Z" fill="#e2e8f0" stroke="#0f172a" strokeWidth="1.8" />
+          </g>
+          {/* Crayón / Lápiz en mano derecha */}
+          <g transform={`translate(${handRX - 4}, ${handRY - 8}) rotate(-38)`}>
+            <rect x="-14" y="-3.5" width="32" height="7" rx="1.5" fill={preset === "ellie" ? "#dc2626" : "#f59e0b"} stroke={OUTLINE} strokeWidth="2" />
+            <polygon points="18,-3.5 26,0 18,3.5" fill="#1e293b" />
+          </g>
+          <circle cx={handLX} cy={handLY} r={10} fill={spec.skin} stroke={OUTLINE} strokeWidth="3" />
+          <circle cx={handRX} cy={handRY} r={10} fill={spec.skin} stroke={OUTLINE} strokeWidth="3" />
+        </g>
+      );
+    }
+
+    if (activePose === "sit_pc_reading" || activePose === "sit_stream_webcam") {
+      const handLX = cx + torsoShiftX + 26;
+      const handLY = hipY - 40;
+      const handRX = cx + torsoShiftX + 76;
+      const handRY = hipY - 38 + thumbTap * 0.5;
+      return (
+        <g>
+          {drawArmPath(shoulderLeftX + 6, shoulderY + 10, shoulderLeftX + 2, shoulderY + 72, handLX, handLY)}
+          {drawArmPath(shoulderRightX - 6, shoulderY + 10, shoulderRightX + 18, shoulderY + 68, handRX, handRY)}
+          <circle cx={handLX} cy={handLY} r={11} fill={spec.skin} stroke={OUTLINE} strokeWidth="3" />
+          <circle cx={handRX} cy={handRY} r={11} fill={spec.skin} stroke={OUTLINE} strokeWidth="3" />
+        </g>
+      );
+    }
+
+    if (activePose === "yell_at_screen" || activePose === "sit_shocked_recoil") {
+      const raise = activePose === "yell_at_screen";
+      const handLX = cx + torsoShiftX - 44;
+      const handLY = shoulderY + (raise ? 22 : 44);
+      const handRX = cx + torsoShiftX + (raise ? 96 : 64);
+      const handRY = shoulderY + (raise ? 10 : 40);
+      return (
+        <g>
+          {drawArmPath(shoulderLeftX + 6, shoulderY + 10, shoulderLeftX - 30, shoulderY + 64, handLX, handLY)}
+          {drawArmPath(shoulderRightX - 6, shoulderY + 10, shoulderRightX + 36, shoulderY + 56, handRX, handRY)}
+          <circle cx={handLX} cy={handLY} r={12} fill={spec.skin} stroke={OUTLINE} strokeWidth="3" />
+          <circle cx={handRX} cy={handRY} r={12} fill={spec.skin} stroke={OUTLINE} strokeWidth="3" />
+        </g>
+      );
+    }
+
+    // Pose por defecto (stand_tense / sit_blank_empty / legacy)
+    const handLX = shoulderLeftX - 10;
+    const handLY = hipY + 12;
+    const handRX = shoulderRightX + 10;
+    const handRY = hipY + 12;
+    return (
+      <g>
+        {drawArmPath(shoulderLeftX + 6, shoulderY + 10, shoulderLeftX - 18, shoulderY + 78, handLX, handLY)}
+        {drawArmPath(shoulderRightX - 6, shoulderY + 10, shoulderRightX + 18, shoulderY + 78, handRX, handRY)}
+        <circle cx={handLX} cy={handLY} r={11} fill={spec.skin} stroke={OUTLINE} strokeWidth="3" />
+        <circle cx={handRX} cy={handRY} r={11} fill={spec.skin} stroke={OUTLINE} strokeWidth="3" />
+      </g>
+    );
+  };
+
+  const renderHair = () => {
+    const hx = headCenterX;
+    const hy = headCenterY;
+
+    switch (spec.hairStyle) {
+      case "ponytail_girl":
+        return (
+          <g>
+            {/* Coleta lateral cayendo */}
+            <path
+              d={`M ${hx - 32} ${hy - 12} C ${hx - 62} ${hy - 4}, ${hx - 64} ${hy + 38}, ${hx - 44} ${hy + 56} C ${hx - 38} ${hy + 34}, ${hx - 34} ${hy + 12}, ${hx - 24} ${hy + 4} Z`}
+              fill={spec.hair}
+              stroke={OUTLINE}
+              strokeWidth="3.5"
+            />
+            {spec.hasRibbon && (
+              <circle cx={hx - 36} cy={hy - 4} r="7" fill="#eab308" stroke={OUTLINE} strokeWidth="2.5" />
+            )}
+            {/* Flequillo y corona */}
+            <path
+              d={`M ${hx - 38} ${hy - 4} C ${hx - 40} ${hy - 50}, ${hx + 40} ${hy - 50}, ${hx + 38} ${hy - 6}
+                 L ${hx + 28} ${hy - 18} L ${hx + 16} ${hy - 10} L ${hx} ${hy - 20} L ${hx - 14} ${hy - 10} L ${hx - 28} ${hy - 18} Z`}
+              fill={spec.hair}
+              stroke={OUTLINE}
+              strokeWidth="3.8"
+              strokeLinejoin="round"
+            />
+            <path d={`M ${hx - 18} ${hy - 34} Q ${hx + 4} ${hy - 42} ${hx + 22} ${hy - 30}`} stroke={spec.hairHighlight} strokeWidth="4" strokeLinecap="round" fill="none" />
+          </g>
+        );
+      case "short_spiky":
+        return (
+          <g>
+            <path
+              d={`M ${hx - 42} ${hy - 8} L ${hx - 44} ${hy - 34} L ${hx - 28} ${hy - 54} L ${hx - 10} ${hy - 44} L ${hx + 6} ${hy - 58} L ${hx + 24} ${hy - 44} L ${hx + 42} ${hy - 36} L ${hx + 42} ${hy - 8}
+                 L ${hx + 32} ${hy - 22} L ${hx + 8} ${hy - 20} L ${hx - 14} ${hy - 26} L ${hx - 34} ${hy - 18} Z`}
+              fill={spec.hair}
+              stroke={OUTLINE}
+              strokeWidth="3.8"
+              strokeLinejoin="round"
+            />
+            <path d={`M ${hx - 16} ${hy - 40} L ${hx + 14} ${hy - 44}`} stroke={spec.hairHighlight} strokeWidth="3.5" strokeLinecap="round" />
+          </g>
+        );
+      case "neat_side":
+        return (
+          <g>
+            <path
+              d={`M ${hx - 38} ${hy - 4} C ${hx - 40} ${hy - 50}, ${hx + 40} ${hy - 52}, ${hx + 39} ${hy - 8}
+                 C ${hx + 24} ${hy - 24}, ${hx - 4} ${hy - 24}, ${hx - 24} ${hy - 16} L ${hx - 34} ${hy - 2} Z`}
+              fill={spec.hair}
+              stroke={OUTLINE}
+              strokeWidth="3.8"
+              strokeLinejoin="round"
+            />
+            {spec.hasBeanie && (
+              <path
+                d={`M ${hx - 38} ${hy - 18} C ${hx - 36} ${hy - 58}, ${hx + 36} ${hy - 58}, ${hx + 38} ${hy - 18} Z`}
+                fill="#1e293b"
+                stroke={OUTLINE}
+                strokeWidth="3.8"
+              />
+            )}
+            <path d={`M ${hx - 18} ${hy - 34} Q ${hx + 8} ${hy - 42} ${hx + 26} ${hy - 28}`} stroke={spec.hairHighlight} strokeWidth="3.5" strokeLinecap="round" fill="none" />
+          </g>
+        );
+      case "disheveled_90s":
+        return (
+          <g>
+            <path
+              d={`M ${hx - 42} ${hy + 2} L ${hx - 46} ${hy - 24} L ${hx - 34} ${hy - 48} L ${hx - 16} ${hy - 42} L ${hx + 4} ${hy - 54} L ${hx + 26} ${hy - 46} L ${hx + 44} ${hy - 28} L ${hx + 40} ${hy + 2}
+                 L ${hx + 30} ${hy - 16} L ${hx + 16} ${hy - 26} L ${hx + 4} ${hy - 10} L ${hx - 10} ${hy - 24} L ${hx - 28} ${hy - 12} Z`}
+              fill={spec.hair}
+              stroke={OUTLINE}
+              strokeWidth="3.8"
+              strokeLinejoin="round"
+            />
+            {/* Mechones grises de estrés */}
+            <path d={`M ${hx - 24} ${hy - 32} L ${hx - 12} ${hy - 22} M ${hx + 16} ${hy - 36} L ${hx + 28} ${hy - 24}`} stroke={spec.hairHighlight} strokeWidth="3.5" strokeLinecap="round" />
+          </g>
+        );
+      case "gaunt_shaggy":
+        return (
+          <g>
+            <path
+              d={`M ${hx - 42} ${hy + 12} C ${hx - 46} ${hy - 46}, ${hx + 44} ${hy - 52}, ${hx + 42} ${hy + 8}
+                 L ${hx + 32} ${hy - 12} L ${hx + 18} ${hy - 4} L ${hx + 6} ${hy - 18} L ${hx - 10} ${hy - 6} L ${hx - 28} ${hy - 14} Z`}
+              fill={spec.hair}
+              stroke={OUTLINE}
+              strokeWidth="3.8"
+              strokeLinejoin="round"
+            />
+            <path d={`M ${hx - 16} ${hy - 32} Q ${hx + 6} ${hy - 40} ${hx + 24} ${hy - 26}`} stroke={spec.hairHighlight} strokeWidth="3" strokeLinecap="round" fill="none" />
+          </g>
+        );
+      case "long_female":
+        return (
+          <g>
+            <path
+              d={`M ${hx - 42} ${hy - 10} C ${hx - 46} ${hy - 52}, ${hx + 46} ${hy - 52}, ${hx + 42} ${hy - 10}
+                 L ${hx + 48} ${hy + 74} L ${hx + 28} ${hy + 66} L ${hx + 32} ${hy - 12} L ${hx - 32} ${hy - 12} L ${hx - 28} ${hy + 66} L ${hx - 48} ${hy + 74} Z`}
+              fill={spec.hair}
+              stroke={OUTLINE}
+              strokeWidth="3.8"
+            />
+          </g>
+        );
+      case "college_part":
+      case "messy_teen":
+      case "cap_short":
+      default:
+        return (
+          <g>
+            <path
+              d={`M ${hx - 40} ${hy - 2} C ${hx - 44} ${hy - 48}, ${hx + 44} ${hy - 52}, ${hx + 40} ${hy - 4}
+                 L ${hx + 28} ${hy - 18} L ${hx + 14} ${hy - 8} L ${hx - 2} ${hy - 20} L ${hx - 18} ${hy - 8} L ${hx - 30} ${hy - 16} Z`}
+              fill={spec.hair}
+              stroke={OUTLINE}
+              strokeWidth="3.8"
+              strokeLinejoin="round"
+            />
+            {spec.hasCap && (
+              <g>
+                <path d={`M ${hx - 38} ${hy - 22} C ${hx - 36} ${hy - 56}, ${hx + 36} ${hy - 56}, ${hx + 38} ${hy - 22} Z`} fill="#1d4ed8" stroke={OUTLINE} strokeWidth="3.5" />
+                <path d={`M ${hx - 22} ${hy - 22} L ${hx + 54} ${hy - 18} L ${hx + 36} ${hy - 26} Z`} fill="#1e3a8a" stroke={OUTLINE} strokeWidth="3" />
+              </g>
+            )}
+            <path d={`M ${hx - 18} ${hy - 34} Q ${hx + 6} ${hy - 44} ${hx + 24} ${hy - 30}`} stroke={spec.hairHighlight} strokeWidth="3.8" strokeLinecap="round" fill="none" />
+          </g>
+        );
+    }
+  };
+
+  const renderFace = () => {
+    const hx = headCenterX;
+    const hy = headCenterY;
+    const eyeY = hy + 2;
+    const eyeLX = hx - 12;
+    const eyeRX = hx + 16;
+
+    const isWide =
+      activeEmotion === "horrified" ||
+      activeEmotion === "shock_stare" ||
+      activeEmotion === "obsessed" ||
+      activeEmotion === "shouting";
+
+    const browTilt =
+      activeEmotion === "intense" || activeEmotion === "shouting"
+        ? 5
+        : activeEmotion === "unease" || activeEmotion === "horrified" || activeEmotion === "sad_empty"
+          ? -4
+          : 0;
+
+    return (
+      <g>
+        {/* Ojeras profundas si corresponde */}
+        {spec.hasEyeBags && (
+          <g opacity="0.45">
+            <path d={`M ${eyeLX - 8} ${eyeY + 9} Q ${eyeLX} ${eyeY + 14} ${eyeLX + 8} ${eyeY + 9}`} stroke="#473345" strokeWidth="3" fill="none" />
+            <path d={`M ${eyeRX - 8} ${eyeY + 9} Q ${eyeRX} ${eyeY + 14} ${eyeRX + 8} ${eyeY + 9}`} stroke="#473345" strokeWidth="3" fill="none" />
+          </g>
+        )}
+
+        {/* Ojos */}
+        {isBlinking ? (
+          <g>
+            <path d={`M ${eyeLX - 7} ${eyeY + 1} Q ${eyeLX} ${eyeY + 4} ${eyeLX + 7} ${eyeY + 1}`} stroke={OUTLINE} strokeWidth="3" fill="none" strokeLinecap="round" />
+            <path d={`M ${eyeRX - 7} ${eyeY + 1} Q ${eyeRX} ${eyeY + 4} ${eyeRX + 7} ${eyeY + 1}`} stroke={OUTLINE} strokeWidth="3" fill="none" strokeLinecap="round" />
+          </g>
+        ) : (
+          <g>
+            <ellipse cx={eyeLX} cy={eyeY} rx={isWide ? 7.5 : 6.2} ry={isWide ? 8 : 5.5} fill="#f8fafc" stroke={OUTLINE} strokeWidth="2.5" />
+            <ellipse cx={eyeRX} cy={eyeY} rx={isWide ? 7.5 : 6.2} ry={isWide ? 8 : 5.5} fill="#f8fafc" stroke={OUTLINE} strokeWidth="2.5" />
+            <circle cx={eyeLX + 1.5} cy={eyeY} r={isWide ? 2.6 : 3.4} fill={activeEmotion === "sad_empty" || activeEmotion === "vacant_trance" ? "#475569" : "#090c12"} />
+            <circle cx={eyeRX + 1.5} cy={eyeY} r={isWide ? 2.6 : 3.4} fill={activeEmotion === "sad_empty" || activeEmotion === "vacant_trance" ? "#475569" : "#090c12"} />
+            {activeEmotion !== "sad_empty" && activeEmotion !== "vacant_trance" && (
+              <>
+                <circle cx={eyeLX + 0.5} cy={eyeY - 1.5} r="1.2" fill="#ffffff" />
+                <circle cx={eyeRX + 0.5} cy={eyeY - 1.5} r="1.2" fill="#ffffff" />
+              </>
+            )}
+          </g>
+        )}
+
+        {/* Cejas */}
+        <path
+          d={`M ${eyeLX - 9} ${eyeY - 11 - browTilt} L ${eyeLX + 8} ${eyeY - 11 + browTilt * 0.6}`}
+          stroke={spec.hair}
+          strokeWidth="3.6"
+          strokeLinecap="round"
+        />
+        <path
+          d={`M ${eyeRX - 8} ${eyeY - 11 + browTilt * 0.6} L ${eyeRX + 9} ${eyeY - 11 - browTilt}`}
+          stroke={spec.hair}
+          strokeWidth="3.6"
+          strokeLinecap="round"
+        />
+
+        {/* Lentes (Brian, Dan, Cosbydaf) */}
+        {spec.hasGlasses && (
+          <g>
+            <rect
+              x={eyeLX - 12}
+              y={eyeY - 9}
+              width="24"
+              height="18"
+              rx="3"
+              fill={spec.glassesGlow ? spec.glassesGlow : "#bae6fd"}
+              fillOpacity={spec.glassesGlow ? 0.55 : 0.22}
+              stroke="#111827"
+              strokeWidth="3.2"
+            />
+            <rect
+              x={eyeRX - 12}
+              y={eyeY - 9}
+              width="24"
+              height="18"
+              rx="3"
+              fill={spec.glassesGlow ? spec.glassesGlow : "#bae6fd"}
+              fillOpacity={spec.glassesGlow ? 0.55 : 0.22}
+              stroke="#111827"
+              strokeWidth="3.2"
+            />
+            <line x1={eyeLX + 12} y1={eyeY - 2} x2={eyeRX - 12} y2={eyeY - 2} stroke="#111827" strokeWidth="3" />
+            {/* Reflejo diagonal en lentes */}
+            <line x1={eyeLX - 8} y1={eyeY + 5} x2={eyeLX + 2} y2={eyeY - 5} stroke="#ffffff" strokeWidth="2.5" opacity={spec.glassesGlow ? 0.88 : 0.5} />
+            <line x1={eyeRX - 8} y1={eyeY + 5} x2={eyeRX + 2} y2={eyeY - 5} stroke="#ffffff" strokeWidth="2.5" opacity={spec.glassesGlow ? 0.88 : 0.5} />
+          </g>
+        )}
+
+        {/* Nariz */}
+        <path d={`M ${hx + 3} ${eyeY + 4} L ${hx + 6} ${eyeY + 15} L ${hx + 1} ${eyeY + 16}`} stroke={spec.skinShadow} strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+
+        {/* Barba incipiente */}
+        {spec.hasStubble && (
+          <path
+            d={`M ${hx - 24} ${hy + 22} Q ${hx} ${hy + 44} ${hx + 24} ${hy + 22} L ${hx + 20} ${hy + 38} Q ${hx} ${hy + 48} ${hx - 20} ${hy + 38} Z`}
+            fill="#1e293b"
+            opacity="0.24"
+          />
+        )}
+
+        {/* Boca expresiva */}
+        {activeEmotion === "shouting" || activeEmotion === "horrified" ? (
+          <ellipse
+            cx={hx + 2}
+            cy={hy + 29}
+            rx={activeEmotion === "shouting" ? 11 : 8}
+            ry={activeEmotion === "shouting" ? 10 : 9}
+            fill="#450a0a"
+            stroke={OUTLINE}
+            strokeWidth="2.8"
+          />
+        ) : activeEmotion === "curious" || activeEmotion === "friendly_smile" || activeEmotion === "nostalgic_smile" || activeEmotion === "gentle_smile" ? (
+          <path d={`M ${hx - 8} ${hy + 27} Q ${hx + 2} ${hy + 33} ${hx + 12} ${hy + 26}`} stroke={OUTLINE} strokeWidth="3" strokeLinecap="round" fill="none" />
+        ) : activeEmotion === "intense" || activeEmotion === "obsessed" ? (
+          <path d={`M ${hx - 10} ${hy + 29} L ${hx + 12} ${hy + 27}`} stroke={OUTLINE} strokeWidth="3.2" strokeLinecap="round" />
+        ) : (
+          <path d={`M ${hx - 9} ${hy + 30} Q ${hx + 2} ${hy + 26} ${hx + 11} ${hy + 30}`} stroke={OUTLINE} strokeWidth="3" strokeLinecap="round" fill="none" />
+        )}
+      </g>
+    );
+  };
+
+  const flipScaleX = facing === "left" ? -1 : 1;
+  // Escalado de altura anclado a FLOOR_Y para child/broad sin flotar jamás
+  const childAnchorY = FLOOR_Y * (1 - m.heightFactor);
+
+  return (
+    <g transform={`translate(${x}, ${y}) scale(${scale})`}>
+      <g
+        transform={`translate(${HUMAN_CENTER_X}, 0) scale(${flipScaleX}, 1) translate(${-HUMAN_CENTER_X}, 0)`}
+      >
+        <g transform={`translate(${HUMAN_CENTER_X * (1 - m.heightFactor)}, ${childAnchorY}) scale(${m.heightFactor})`}>
+          {/* Sombra de contacto firme en FLOOR_Y */}
+          {showContactShadow && (
+            <ellipse
+              cx={cx + (isDeskSeated ? 36 : 0)}
+              cy={FLOOR_Y + 3}
+              rx={isFloorSeated ? 98 : isDeskSeated ? 96 : 68}
+              ry={14}
+              fill="#02040a"
+              opacity="0.58"
+            />
+          )}
+
+          {/* Piernas */}
+          {renderLegs()}
+
+          {/* Torso */}
+          {renderTorso()}
+
+          {/* Cuello firmemente insertado entre torso y cabeza */}
+          <rect
+            x={headCenterX - m.neckW / 2}
+            y={neckY - 12}
+            width={m.neckW}
+            height={32}
+            rx={6}
+            fill={spec.skinShadow}
+            stroke={OUTLINE}
+            strokeWidth="3.4"
+          />
+
+          {/* Orejas */}
+          <ellipse cx={headCenterX - 36} cy={headCenterY + 4} rx="7" ry="11" fill={spec.skinShadow} stroke={OUTLINE} strokeWidth="3" />
+          <ellipse cx={headCenterX + 36} cy={headCenterY + 4} rx="7" ry="11" fill={spec.skin} stroke={OUTLINE} strokeWidth="3" />
+
+          {/* Cabeza */}
+          <path d={headPath} fill={spec.skin} stroke={OUTLINE} strokeWidth="4" strokeLinejoin="round" />
+          {/* Sombra mejilla 2.5D */}
+          <path
+            d={`M ${headCenterX - 34} ${headCenterY - 8} L ${headCenterX - 18} ${headCenterY - 8} L ${headCenterX - 20} ${headCenterY + 36} L ${headCenterX - 32} ${headCenterY + 20} Z`}
+            fill={spec.skinShadow}
+            opacity="0.55"
+          />
+          {rimLightColor && (
+            <path
+              d={`M ${headCenterX + 33} ${headCenterY - 16} L ${headCenterX + 33} ${headCenterY + 20}`}
+              stroke={rimLightColor}
+              strokeWidth="3"
+              strokeLinecap="round"
+              opacity="0.78"
+            />
+          )}
+
+          {/* Rostro y cabello */}
+          {renderFace()}
+          {renderHair()}
+
+          {/* Brazos y props en mano */}
+          {renderArms()}
+        </g>
+      </g>
+    </g>
+  );
+};
