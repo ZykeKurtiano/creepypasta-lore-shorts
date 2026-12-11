@@ -1,8 +1,11 @@
 # Dependencies
 node_modules/
 
-# Preview & temporary renders
+# Preview, prompts & temporary renders
 .preview/
+.prompts/
+public/sonicexe-music.*
+public/godzillanes-music.*
 *.mp4
 *.tmp
 *.bak

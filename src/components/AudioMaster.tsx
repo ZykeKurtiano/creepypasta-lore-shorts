@@ -1,76 +1,47 @@
 import React from "react";
 import { Audio, interpolate, Sequence, staticFile } from "remotion";
 import { TRANSCRIPT_WORDS } from "../data/transcript";
-import { FPS, NARRATION_DURATION_SEC, TOTAL_FRAMES } from "../data/episodeConfig";
+import { BEATS, FPS, TOTAL_FRAMES } from "../data/episodeConfig";
 
 /**
- * AudioMaster — Mezcla de audio del episodio:
+ * AudioMaster — Mezcla de audio de Sonic.exe (Estándar v11):
  *  - narracion.mp3 al volumen 1.0 constante,
- *  - musica_terror.mp3 con ducking: 0.12 con voz activa, subida suave a
- *    0.35 en pausas (>= 0.40s) y en el cierre final (frames 1526–1583),
- *    con fundido limpio a 0.0 en los últimos 18 frames (1565–1583),
- *  - SFX con <Sequence> + <Audio> en cortes e impactos.
+ *  - musica_terror.mp3 con ducking suave basado en TRANSCRIPT_WORDS:
+ *      0.14 mientras habla el narrador ↔ 0.26 en pausas,
+ *      suavizado determinista en una ventana de 12 frames y fundido
+ *      final limpio a 0.0 en los últimos 30 frames,
+ *  - 5 SFX suaves (public/sfx/*.mp3) sincronizados con BEATS.
  */
 
-const MUSIC_VOICE = 0.12;
-const MUSIC_PAUSE = 0.35;
-const MIN_PAUSE_SEC = 0.4;
-const FINAL_FADE_START = 1565;
-const FINAL_FADE_END = 1583;
+const MUSIC_VOICE = 0.14;
+const MUSIC_PAUSE = 0.26;
+const VOICE_LEAD_IN = 0.12;
+const VOICE_TAIL = 0.18;
+const SMOOTH_WINDOW = 12;
+const FINAL_FADE_START = TOTAL_FRAMES - 30;
 
-const LAST_WORD_END = TRANSCRIPT_WORDS.reduce(
-  (max, w) => Math.max(max, w.end),
-  0
-);
-
+/** ¿Voz activa en el instante `t` (segundos)? */
 function rawTargetAt(t: number): number {
-  // ¿Voz activa en este instante?
   for (const w of TRANSCRIPT_WORDS) {
-    if (t >= w.start && t < w.end) {
+    if (t >= w.start - VOICE_LEAD_IN && t <= w.end + VOICE_TAIL) {
       return MUSIC_VOICE;
     }
   }
-
-  // Cierre final: tras la última palabra, sostener el nivel de pausa.
-  if (t >= LAST_WORD_END) {
-    return MUSIC_PAUSE;
-  }
-
-  // Localizar el hueco de silencio actual.
-  let gapStart = 0;
-  let gapEnd = NARRATION_DURATION_SEC;
-  for (const w of TRANSCRIPT_WORDS) {
-    if (w.end <= t && w.end > gapStart) {
-      gapStart = w.end;
-    }
-    if (w.start > t && w.start < gapEnd) {
-      gapEnd = w.start;
-    }
-  }
-
-  const gapLen = gapEnd - gapStart;
-  if (gapLen < MIN_PAUSE_SEC) {
-    return MUSIC_VOICE;
-  }
-
-  // Rampas suaves de entrada/salida de la pausa (0.35 s cada una).
-  const into = Math.min(1, (t - gapStart) / 0.35);
-  const out = Math.min(1, (gapEnd - t) / 0.35);
-  const k = Math.max(0, Math.min(into, out));
-  return MUSIC_VOICE + (MUSIC_PAUSE - MUSIC_VOICE) * k;
+  return MUSIC_PAUSE;
 }
 
-// Objetivos suavizados (media móvil ±3 frames → ataque/relajación ~0.2 s).
+// Objetivos suavizados por media móvil centrada de 12 frames.
 const SMOOTHED_TARGETS: number[] = (() => {
   const raw: number[] = [];
   for (let f = 0; f <= TOTAL_FRAMES; f++) {
     raw.push(rawTargetAt(f / FPS));
   }
+  const half = Math.floor(SMOOTH_WINDOW / 2);
   const out: number[] = [];
   for (let f = 0; f <= TOTAL_FRAMES; f++) {
     let sum = 0;
     let n = 0;
-    for (let d = -3; d <= 3; d++) {
+    for (let d = -half; d < SMOOTH_WINDOW - half; d++) {
       const idx = Math.min(TOTAL_FRAMES, Math.max(0, f + d));
       sum += raw[idx];
       n++;
@@ -80,10 +51,7 @@ const SMOOTHED_TARGETS: number[] = (() => {
   return out;
 })();
 
-/**
- * Volumen de la música para un frame dado.
- * Ducking 0.12 (voz) ↔ 0.35 (pausas y cierre), fundido final a 0.0.
- */
+/** Volumen de la música para un frame dado (ducking + fundido final). */
 export const computeDuckedMusicVolume = (
   frame: number,
   fps: number = FPS
@@ -96,11 +64,10 @@ export const computeDuckedMusicVolume = (
     vol = rawTargetAt(f / fps);
   }
   if (f >= FINAL_FADE_START) {
-    vol *=
-      interpolate(f, [FINAL_FADE_START, FINAL_FADE_END], [1, 0], {
-        extrapolateLeft: "clamp",
-        extrapolateRight: "clamp",
-      });
+    vol *= interpolate(f, [FINAL_FADE_START, TOTAL_FRAMES], [1, 0], {
+      extrapolateLeft: "clamp",
+      extrapolateRight: "clamp",
+    });
   }
   return Math.max(0, vol);
 };
@@ -111,43 +78,40 @@ export const AudioMaster: React.FC = () => {
       {/* Locución principal */}
       <Audio src={staticFile("narracion.mp3")} volume={1.0} />
 
-      {/* Música dark ambient con ducking */}
+      {/* Música dark chiptune con ducking suave */}
       <Audio
         src={staticFile("musica_terror.mp3")}
         volume={(f) => computeDuckedMusicVolume(f)}
       />
 
-      {/* SFX: flash de cámara */}
-      <Sequence from={136}>
-        <Audio src={staticFile("sfx/camera_flash.mp3")} volume={0.58} />
-      </Sequence>
-      <Sequence from={258}>
-        <Audio src={staticFile("sfx/camera_flash.mp3")} volume={0.38} />
-      </Sequence>
-      <Sequence from={1346}>
-        <Audio src={staticFile("sfx/camera_flash.mp3")} volume={0.48} />
+      {/* SFX 1: inserción del disco (20.40s) */}
+      <Sequence from={BEATS.cdInsertFrame}>
+        <Audio src={staticFile("sfx/cd_spin_insert.mp3")} volume={0.26} />
       </Sequence>
 
-      {/* SFX: estática VHS en cortes de acto */}
-      <Sequence from={486}>
-        <Audio src={staticFile("sfx/vhs_glitch.mp3")} volume={0.42} />
-      </Sequence>
-      <Sequence from={844}>
-        <Audio src={staticFile("sfx/vhs_glitch.mp3")} volume={0.36} />
-      </Sequence>
-      <Sequence from={1110}>
-        <Audio src={staticFile("sfx/vhs_glitch.mp3")} volume={0.42} />
+      {/* SFX 2: risa corrupta + dron (©SEGA 666, 27.80s) */}
+      <Sequence from={BEATS.sega666LaughFrame}>
+        <Audio src={staticFile("sfx/corrupt_laugh_drone.mp3")} volume={0.24} />
       </Sequence>
 
-      {/* SFX: golpe subgrave en revelaciones clave */}
-      <Sequence from={422}>
-        <Audio src={staticFile("sfx/deep_growl_boom.mp3")} volume={0.45} />
+      {/* SFX 3a: teletransporte de humo (transición Scene 2 → 3) */}
+      <Sequence from={BEATS.smokeTeleport1Frame}>
+        <Audio src={staticFile("sfx/smoke_teleport.mp3")} volume={0.25} />
       </Sequence>
-      <Sequence from={1272}>
-        <Audio src={staticFile("sfx/deep_growl_boom.mp3")} volume={0.58} />
+
+      {/* SFX 3b: segundo teletransporte (51.80s) */}
+      <Sequence from={BEATS.smokeTeleport2Frame}>
+        <Audio src={staticFile("sfx/smoke_teleport.mp3")} volume={0.24} />
       </Sequence>
-      <Sequence from={1462}>
-        <Audio src={staticFile("sfx/deep_growl_boom.mp3")} volume={0.62} />
+
+      {/* SFX 4: golpe subgrave I AM GOD. (59.40s) */}
+      <Sequence from={BEATS.iamGodBoomFrame}>
+        <Audio src={staticFile("sfx/iamgod_boom.mp3")} volume={0.28} />
+      </Sequence>
+
+      {/* SFX 5: cambio de línea temporal (transición Scene 5 → 6) */}
+      <Sequence from={BEATS.timelineShiftFrame}>
+        <Audio src={staticFile("sfx/timeline_shift.mp3")} volume={0.24} />
       </Sequence>
     </>
   );
