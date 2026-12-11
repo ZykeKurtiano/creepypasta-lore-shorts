@@ -1,318 +1,390 @@
-import React, { useEffect, useRef } from "react";
+import React from "react";
 import {
   AbsoluteFill,
+  Easing,
   interpolate,
   random,
   useCurrentFrame,
 } from "remotion";
-import { flashEnvelope } from "./Camera25D";
+import { SCENES } from "../data/episodeConfig";
 
 /**
- * SceneTransitions — Transiciones dinámicas entre escenas (frames globales):
- *  - frame 138 y 260: estallido de flash de cámara vintage + postimagen fría
- *    con división cromática.
- *  - frame 489: desgarro de tracking VHS + ráfaga de estática (12 frames).
- *  - frame 846: barrido horizontal whip-pan (streak de motion blur, 10 frames;
- *    el deslizamiento translateX real lo aplica MainComposition).
- *  - frame 1113: whip-pan + interferencia VHS (12 frames).
- *  - frame 1347: apagón duro / destello carmesí hacia el close-up final.
+ * SceneTransitions v11 — Transiciones limpias ancladas a objetos (SIN SHAKE).
+ *
+ * Cada corte de `SCENES` se cubre con un recurso físico motivado:
+ *   1005  FogBankWipe      → banco de niebla gris volumétrico cruzando el encuadre.
+ *   1308  BrowserZoomWipe  → cortinilla de ventana web 2010 (foro).
+ *   1593  BrowserZoomWipe  → cortinilla de cambio a archivo / livestream.
+ *   1863  LavaFlashWipe    → destello cálido anaranjado hacia los changelogs.
+ *   2181  FogBankWipe      → niebla fría cubriendo la pantalla.
+ *   2502  MistyDarkFade    → fundido suave a oscuridad brumosa.
+ *
+ * Todo el movimiento deriva de `useCurrentFrame()` + `interpolate()`.
+ * Cero `translate(sin/cos)` continuo, cero rotaciones oscilatorias.
  */
 
-const TearStatic: React.FC<{ opacity: number }> = ({ opacity }) => {
-  const frame = useCurrentFrame();
-  const ref = useRef<HTMLCanvasElement | null>(null);
+const HALF = 14;
 
-  useEffect(() => {
-    const canvas = ref.current;
-    if (!canvas) {
-      return;
-    }
-    const ctx = canvas.getContext("2d");
-    if (!ctx) {
-      return;
-    }
-    const w = 96;
-    const h = 160;
-    const img = ctx.createImageData(w, h);
-    const tearY = 50 + Math.round((frame * 13) % 90);
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
-        const g = random(frame * 77 + y * w + x);
-        const v = g > 0.5 ? 235 : 18;
-        const shift =
-          y > tearY ? Math.round((random(frame * 3 + y * 5) - 0.5) * 16) : 0;
-        const sx = (x + shift + w) % w;
-        const idx = (y * w + sx) * 4;
-        img.data[idx] = v;
-        img.data[idx + 1] = v;
-        img.data[idx + 2] = v;
-        img.data[idx + 3] = g > 0.5 ? 210 : 95;
-      }
-    }
-    ctx.putImageData(img, 0, 0);
-  }, [frame]);
+interface Mix {
+  t: number;
+  a: number;
+}
 
-  return (
-    <canvas
-      ref={ref}
-      width={96}
-      height={160}
-      style={{
-        position: "absolute",
-        inset: 0,
-        width: "100%",
-        height: "100%",
-        imageRendering: "pixelated",
-        opacity,
-        mixBlendMode: "screen",
-      }}
-    />
+/** t = avance 0..1 dentro de la ventana del corte; a = envolvente de opacidad. */
+const mixAt = (frame: number, cut: number, half = HALF): Mix => {
+  const t = interpolate(frame, [cut - half, cut + half], [0, 1], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+    easing: Easing.inOut(Easing.cubic),
+  });
+  const a = interpolate(
+    frame,
+    [cut - half, cut - half + 5, cut + half - 5, cut + half],
+    [0, 1, 1, 0],
+    { extrapolateLeft: "clamp", extrapolateRight: "clamp" }
   );
+  return { t, a };
 };
 
-const WhipStreak: React.FC<{ from: number; len: number; opacity: number }> = ({
-  from,
-  len,
-  opacity,
-}) => {
-  const frame = useCurrentFrame();
-  const bars = [0, 1, 2, 3, 4, 5, 6];
+/* ============================================================================
+ * 1. FogBankWipe — bancos de niebla gris volumétricos cruzando el encuadre
+ * ========================================================================== */
+
+const FogBankWipe: React.FC<Mix> = ({ t, a }) => {
+  const bands = [0, 1, 2, 3, 4, 5];
   return (
-    <AbsoluteFill style={{ overflow: "hidden" }}>
-      {bars.map((k) => {
-        const x = interpolate(
-          frame,
-          [from, from + len],
-          [-240 + k * 96, 1080 + k * 46],
-          { extrapolateLeft: "clamp", extrapolateRight: "clamp" }
-        );
+    <AbsoluteFill style={{ opacity: a, overflow: "hidden" }}>
+      <AbsoluteFill
+        style={{
+          background:
+            "linear-gradient(180deg, rgba(148,163,184,0.12) 0%, rgba(203,213,225,0.44) 46%, rgba(71,85,105,0.34) 100%)",
+        }}
+      />
+      {bands.map((k) => {
+        const forward = k % 2 === 0;
+        const x = forward
+          ? interpolate(t, [0, 1], [-1500 - k * 150, 1180 + k * 180])
+          : interpolate(t, [0, 1], [1420 + k * 160, -1260 - k * 150]);
+        const top = 90 + k * 292 - (k % 2) * 64;
+        const width = 920 + (k % 4) * 210;
+        const height = 430 + (k % 3) * 150;
         return (
           <div
             key={k}
             style={{
               position: "absolute",
-              top: -60,
               left: x,
-              width: 66 + k * 26,
-              height: 2040,
+              top,
+              width,
+              height,
               background:
-                "linear-gradient(90deg, transparent, rgba(214,238,255,0.16), transparent)",
-              filter: "blur(6px)",
-              opacity,
+                "radial-gradient(ellipse 60% 50% at 50% 50%, rgba(226,232,240,0.92) 0%, rgba(203,213,225,0.56) 45%, rgba(148,163,184,0) 78%)",
+              filter: "blur(28px)",
+              opacity: 0.52 + (k % 3) * 0.13,
             }}
           />
         );
       })}
-      {/* Borde luminoso del barrido */}
-      <div
+      <AbsoluteFill
         style={{
-          position: "absolute",
-          top: 0,
-          left: interpolate(frame, [from, from + len], [-60, 1120], {
-            extrapolateLeft: "clamp",
-            extrapolateRight: "clamp",
-          }),
-          width: 5,
-          height: 1920,
           background:
-            "linear-gradient(180deg, transparent, rgba(240,248,255,0.9), transparent)",
-          filter: "blur(1px)",
-          opacity: opacity * 0.9,
-        }}
-      />
-      {/* Oscurecimiento direccional */}
-      <div
-        style={{
-          position: "absolute",
-          inset: 0,
-          background:
-            "linear-gradient(90deg, rgba(2,3,5,0.5), transparent 35%, transparent 65%, rgba(2,3,5,0.5))",
-          opacity,
+            "radial-gradient(ellipse at 50% 56%, rgba(226,232,240,0.24) 0%, rgba(15,23,42,0.5) 82%)",
         }}
       />
     </AbsoluteFill>
   );
 };
 
-export const SceneTransitions: React.FC = () => {
-  const frame = useCurrentFrame();
+/* ============================================================================
+ * 2. BrowserZoomWipe — cortinilla oscura de ventana web 2010
+ * ========================================================================== */
 
-  // --- Destellos de cámara dentro de la escena 1 ---
-  const flash1 = flashEnvelope(frame, 138, 24, 1);
-  const flash1After =
-    frame >= 144 && frame <= 185
-      ? interpolate(frame, [144, 185], [0.26, 0])
-      : 0;
-  const flash2 = flashEnvelope(frame, 260, 17, 0.6);
-  const flash2After =
-    frame >= 266 && frame <= 296
-      ? interpolate(frame, [266, 296], [0.16, 0])
-      : 0;
-  const coldAfter = Math.max(flash1After, flash2After);
-
-  // --- Desgarro VHS (Scene 1 → 2) ---
-  const tear489 = interpolate(frame, [487, 489, 495, 497], [0, 1, 1, 0], {
-    extrapolateLeft: "clamp",
-    extrapolateRight: "clamp",
-  });
-
-  // --- Whip-pan (Scene 2 → 3) ---
-  const whip846 = interpolate(frame, [846, 850, 854, 856], [0, 0.95, 0.5, 0], {
-    extrapolateLeft: "clamp",
-    extrapolateRight: "clamp",
-  });
-
-  // --- Whip-pan + glitch (Scene 3 → 4) ---
-  const whip1113 = interpolate(
-    frame,
-    [1113, 1117, 1121, 1125],
-    [0, 0.9, 0.55, 0],
-    {
-      extrapolateLeft: "clamp",
-      extrapolateRight: "clamp",
-    }
+const BrowserZoomWipe: React.FC<Mix & { accent?: string; label?: string }> = ({
+  a,
+  accent = "#38bdf8",
+  label = "http://minecraftforum.net/viewtopic.php?f=3&t=201008",
+}) => {
+  const offset = (1 - a) * 1010;
+  const dot = (bg: string) => (
+    <div
+      style={{
+        width: 18,
+        height: 18,
+        borderRadius: 9,
+        background: bg,
+        marginRight: 12,
+      }}
+    />
   );
-  const tear1113 = interpolate(frame, [1111, 1113, 1119, 1121], [0, 1, 1, 0], {
-    extrapolateLeft: "clamp",
-    extrapolateRight: "clamp",
-  });
-
-  // --- Apagón duro / destello carmesí (Scene 4 → 5) ---
-  // (Guardas de rango explícitas: extrapolateLeft clamp filtraría estos
-  // valores sobre TODOS los frames anteriores.)
-  const black =
-    frame >= 1346 && frame <= 1352
-      ? interpolate(frame, [1346, 1348, 1352], [1, 0.7, 0])
-      : 0;
-  const whiteSnap =
-    frame >= 1347 && frame <= 1349
-      ? interpolate(frame, [1347, 1348, 1349], [0.75, 1, 0])
-      : 0;
-  const crimson =
-    frame >= 1348 && frame <= 1355
-      ? interpolate(frame, [1348, 1351, 1355], [0.85, 0.4, 0])
-      : 0;
-
-  const flashTotal = Math.max(flash1, flash2) + flash1After * 0.5;
 
   return (
-    <AbsoluteFill style={{ zIndex: 20, pointerEvents: "none" }}>
-      {/* Flash cámara 1 (smile.jpg) */}
-      {flash1 > 0.004 ? (
-        <AbsoluteFill style={{ background: "#F7FAFD", opacity: flash1 }} />
-      ) : null}
-      {/* Flash cámara 2 (flash) */}
-      {flash2 > 0.004 ? (
-        <AbsoluteFill style={{ background: "#EDF2F8", opacity: flash2 }} />
-      ) : null}
-      {/* Postimagen fría + división cromática */}
-      {coldAfter > 0.004 ? (
-        <AbsoluteFill>
-          <AbsoluteFill
-            style={{ background: "#B9D4EC", opacity: coldAfter }}
-          />
-          <div
-            style={{
-              position: "absolute",
-              top: 0,
-              bottom: 0,
-              left: 0,
-              width: 44,
-              background: "rgba(34,211,238,0.5)",
-              opacity: coldAfter,
-            }}
-          />
-          <div
-            style={{
-              position: "absolute",
-              top: 0,
-              bottom: 0,
-              right: 0,
-              width: 44,
-              background: "rgba(244,63,94,0.5)",
-              opacity: coldAfter,
-            }}
-          />
-        </AbsoluteFill>
-      ) : null}
-
-      {/* Desgarro VHS 489 */}
-      {tear489 > 0.004 ? <TearStatic opacity={tear489} /> : null}
-      {tear489 > 0.004 ? (
+    <AbsoluteFill style={{ overflow: "hidden" }}>
+      {/* Mitad superior: barra de título + barra de direcciones */}
+      <div
+        style={{
+          position: "absolute",
+          left: 0,
+          right: 0,
+          top: 0,
+          height: 962,
+          transform: `translateY(${-offset}px)`,
+          background: "linear-gradient(180deg, #070b12 0%, #0d1420 100%)",
+          borderBottom: `2px solid ${accent}44`,
+        }}
+      >
+        <div
+          style={{
+            position: "absolute",
+            inset: 0,
+            background:
+              "radial-gradient(ellipse 70% 45% at 50% 100%, rgba(56,189,248,0.14), rgba(7,11,18,0) 72%)",
+          }}
+        />
         <div
           style={{
             position: "absolute",
             left: 0,
             right: 0,
-            top: interpolate(frame, [489, 501], [820, 700], {
-              extrapolateLeft: "clamp",
-              extrapolateRight: "clamp",
-            }),
+            top: 0,
+            height: 66,
+            background: "#111a28",
+            borderBottom: "1px solid #1f2b3d",
+            display: "flex",
+            alignItems: "center",
+            paddingLeft: 30,
+          }}
+        >
+          {dot("#ef4444")}
+          {dot("#eab308")}
+          {dot("#22c55e")}
+          <div
+            style={{
+              marginLeft: 26,
+              flex: 1,
+              marginRight: 40,
+              height: 34,
+              borderRadius: 6,
+              background: "#0b1019",
+              border: "1px solid #27364b",
+              color: "#94a3b8",
+              fontFamily: "monospace",
+              fontSize: 17,
+              lineHeight: "34px",
+              paddingLeft: 16,
+              overflow: "hidden",
+              whiteSpace: "nowrap",
+            }}
+          >
+            {label}
+          </div>
+        </div>
+        <div
+          style={{
+            position: "absolute",
+            left: 84,
+            right: 84,
+            bottom: 30,
             height: 3,
-            background: "rgba(230,244,255,0.8)",
-            boxShadow: "0 0 18px rgba(34,211,238,0.8)",
-            opacity: tear489,
+            background: `linear-gradient(90deg, transparent, ${accent}, transparent)`,
+            opacity: 0.85,
           }}
         />
-      ) : null}
+      </div>
 
-      {/* Whip-pan 846 */}
-      {whip846 > 0.004 ? (
-        <WhipStreak from={846} len={10} opacity={whip846} />
-      ) : null}
+      {/* Mitad inferior: barra de estado / taskbar 2010 */}
+      <div
+        style={{
+          position: "absolute",
+          left: 0,
+          right: 0,
+          bottom: 0,
+          height: 962,
+          transform: `translateY(${offset}px)`,
+          background: "linear-gradient(0deg, #060a11 0%, #0c1320 100%)",
+          borderTop: `2px solid ${accent}44`,
+        }}
+      >
+        <div
+          style={{
+            position: "absolute",
+            inset: 0,
+            background:
+              "radial-gradient(ellipse 70% 45% at 50% 0%, rgba(56,189,248,0.12), rgba(6,10,17,0) 72%)",
+          }}
+        />
+        <div
+          style={{
+            position: "absolute",
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: 58,
+            background: "#101827",
+            borderTop: "1px solid #1f2b3d",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            paddingInline: 32,
+            color: "#7c8ea6",
+            fontFamily: "monospace",
+            fontSize: 16,
+          }}
+        >
+          <span>start</span>
+          <span>MC FORUMS — 02:14 AM</span>
+        </div>
+        <div
+          style={{
+            position: "absolute",
+            left: 84,
+            right: 84,
+            top: 30,
+            height: 3,
+            background: `linear-gradient(90deg, transparent, ${accent}, transparent)`,
+            opacity: 0.85,
+          }}
+        />
+      </div>
 
-      {/* Whip-pan + glitch 1113 */}
-      {whip1113 > 0.004 ? (
-        <WhipStreak from={1113} len={12} opacity={whip1113} />
-      ) : null}
-      {tear1113 > 0.004 ? <TearStatic opacity={tear1113 * 0.9} /> : null}
+      {/* Costura luminosa del cierre */}
+      <div
+        style={{
+          position: "absolute",
+          left: 0,
+          right: 0,
+          top: 958,
+          height: 4,
+          background: accent,
+          opacity: a * 0.9,
+          boxShadow: `0 0 26px ${accent}`,
+        }}
+      />
+    </AbsoluteFill>
+  );
+};
 
-      {/* Apagón duro + destello carmesí 1347 */}
-      {black > 0.004 ? (
-        <AbsoluteFill style={{ background: "#000000", opacity: black }} />
-      ) : null}
-      {whiteSnap > 0.004 ? (
-        <AbsoluteFill
-          style={{ background: "#FFFFFF", opacity: whiteSnap }}
+/* ============================================================================
+ * 3. LavaFlashWipe — destello cálido anaranjado con brasas ascendentes
+ * ========================================================================== */
+
+const LavaFlashWipe: React.FC<Mix> = ({ t, a }) => {
+  const embers = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
+  return (
+    <AbsoluteFill
+      style={{ opacity: a, overflow: "hidden", mixBlendMode: "screen" }}
+    >
+      <AbsoluteFill
+        style={{
+          background:
+            "radial-gradient(ellipse 86% 58% at 50% 80%, rgba(251,146,60,0.88) 0%, rgba(220,38,38,0.4) 45%, rgba(15,23,42,0) 82%)",
+        }}
+      />
+      {embers.map((k) => {
+        const seed = random(k * 31 + 7);
+        const rise = 0.7 + random(k * 17 + 3) * 0.6;
+        const x = 90 + seed * 900 + Math.sin((t + seed) * Math.PI * 2) * 26;
+        const y = interpolate(t, [0, 1], [1540 - seed * 620, 430 - seed * 260]);
+        const size = 5 + random(k * 13 + 5) * 9;
+        return (
+          <div
+            key={k}
+            style={{
+              position: "absolute",
+              left: x,
+              top: y,
+              width: size,
+              height: size * rise,
+              background: "#fed7aa",
+              boxShadow: "0 0 14px #fb923c",
+              opacity: 0.35 + random(k * 7 + 11) * 0.45,
+            }}
+          />
+        );
+      })}
+      <AbsoluteFill
+        style={{
+          background:
+            "radial-gradient(ellipse at 50% 50%, rgba(0,0,0,0) 40%, rgba(24,10,4,0.55) 100%)",
+        }}
+      />
+    </AbsoluteFill>
+  );
+};
+
+/* ============================================================================
+ * 4. MistyDarkFade — fundido suave a oscuridad brumosa
+ * ========================================================================== */
+
+const MistyDarkFade: React.FC<Mix> = ({ t, a }) => {
+  const wisps = [0, 1, 2, 3, 4];
+  return (
+    <AbsoluteFill style={{ opacity: a, overflow: "hidden" }}>
+      <AbsoluteFill
+        style={{
+          background:
+            "linear-gradient(180deg, rgba(4,7,12,0.94) 0%, rgba(10,16,26,0.97) 55%, rgba(3,5,9,0.98) 100%)",
+        }}
+      />
+      {wisps.map((k) => {
+        const forward = k % 2 === 0;
+        const x = forward
+          ? interpolate(t, [0, 1], [-620 - k * 120, 640 + k * 150])
+          : interpolate(t, [0, 1], [720 + k * 140, -680 - k * 130]);
+        return (
+          <div
+            key={k}
+            style={{
+              position: "absolute",
+              left: x,
+              top: 240 + k * 320,
+              width: 760,
+              height: 400,
+              background:
+                "radial-gradient(ellipse 58% 48% at 50% 50%, rgba(148,163,184,0.24) 0%, rgba(100,116,139,0.1) 48%, rgba(15,23,42,0) 80%)",
+              filter: "blur(34px)",
+              opacity: 0.6,
+            }}
+          />
+        );
+      })}
+    </AbsoluteFill>
+  );
+};
+
+/* ============================================================================
+ * Maestro
+ * ========================================================================== */
+
+export const SceneTransitions: React.FC = () => {
+  const frame = useCurrentFrame();
+
+  const cut1 = mixAt(frame, SCENES.scene1.end);
+  const cut2 = mixAt(frame, SCENES.scene2.end);
+  const cut3 = mixAt(frame, SCENES.scene3.end);
+  const cut4 = mixAt(frame, SCENES.scene4.end);
+  const cut5 = mixAt(frame, SCENES.scene5.end);
+  const cut6 = mixAt(frame, SCENES.scene6.end);
+
+  return (
+    <AbsoluteFill style={{ zIndex: 40, pointerEvents: "none" }}>
+      {cut1.a > 0.002 ? <FogBankWipe {...cut1} /> : null}
+      {cut2.a > 0.002 ? (
+        <BrowserZoomWipe
+          {...cut2}
+          accent="#38bdf8"
+          label="http://minecraftforum.net/viewtopic.php?f=3&t=201008"
         />
       ) : null}
-      {crimson > 0.004 ? (
-        <AbsoluteFill style={{ background: "#7F1D1D", opacity: crimson }} />
+      {cut3.a > 0.002 ? (
+        <BrowserZoomWipe
+          {...cut3}
+          accent="#f97316"
+          label="file:///D:/2010/livestream/brocraft_session_03.avi"
+        />
       ) : null}
-
-      {/* División cromática global en picos de tensión (flash 1) */}
-      {flashTotal > 0.02 ? (
-        <AbsoluteFill style={{ mixBlendMode: "screen" }}>
-          <div
-            style={{
-              position: "absolute",
-              top: 0,
-              bottom: 0,
-              left: 0,
-              width: interpolate(flashTotal, [0, 1], [0, 34], {
-                extrapolateLeft: "clamp",
-                extrapolateRight: "clamp",
-              }),
-              background: "rgba(34,211,238,0.35)",
-              opacity: Math.min(1, flashTotal),
-            }}
-          />
-          <div
-            style={{
-              position: "absolute",
-              top: 0,
-              bottom: 0,
-              right: 0,
-              width: interpolate(flashTotal, [0, 1], [0, 34], {
-                extrapolateLeft: "clamp",
-                extrapolateRight: "clamp",
-              }),
-              background: "rgba(244,63,94,0.35)",
-              opacity: Math.min(1, flashTotal),
-            }}
-          />
-        </AbsoluteFill>
-      ) : null}
+      {cut4.a > 0.002 ? <LavaFlashWipe {...cut4} /> : null}
+      {cut5.a > 0.002 ? <FogBankWipe {...cut5} /> : null}
+      {cut6.a > 0.002 ? <MistyDarkFade {...cut6} /> : null}
     </AbsoluteFill>
   );
 };

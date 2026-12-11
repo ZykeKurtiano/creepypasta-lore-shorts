@@ -1,32 +1,28 @@
 import React from "react";
-import {
-  AbsoluteFill,
-  Easing,
-  interpolate,
-  Sequence,
-  useCurrentFrame,
-  useVideoConfig,
-} from "remotion";
+import { AbsoluteFill, Sequence } from "remotion";
 import { AudioMaster } from "./components/AudioMaster";
-import { Camera25D } from "./components/Camera25D";
 import { KineticSubtitles } from "./components/KineticSubtitles";
 import { SceneTransitions } from "./components/SceneTransitions";
 import { VhsPostProcess } from "./components/VhsPostProcess";
-import { TOTAL_FRAMES } from "./data/episodeConfig";
-import { Scene1CrtHook } from "./scenes/Scene1CrtHook";
-import { Scene2MaryBedroom } from "./scenes/Scene2MaryBedroom";
-import { Scene3RetroEmailRetake } from "./scenes/Scene3RetroEmailRetake";
-import { Scene4BiologicalForest } from "./scenes/Scene4BiologicalForest";
-import { Scene5ChillingOutro } from "./scenes/Scene5ChillingOutro";
+import { SCENES } from "./data/episodeConfig";
+import { Scene1FogCapture } from "./scenes/Scene1FogCapture";
+import { Scene2Anomalies } from "./scenes/Scene2Anomalies";
+import { Scene3ForumStop } from "./scenes/Scene3ForumStop";
+import { Scene4NotchAndStream } from "./scenes/Scene4NotchAndStream";
+import { Scene5ChangelogsAndSeed } from "./scenes/Scene5ChangelogsAndSeed";
+import { Scene6ModernRetakes } from "./scenes/Scene6ModernRetakes";
+import { Scene7FinalQuestion } from "./scenes/Scene7FinalQuestion";
 
 /**
- * MainComposition — Orquestador maestro.
+ * MainComposition v11 — Orquestador maestro del episodio Herobrine.
  *
- * Monta las 5 escenas 2.5D en <Sequence>, envuelve cada una con la
- * Camera25D (handheld + zoom punches), ejecuta las transiciones
- * dinámicas entre escenas (deslizamiento whip-pan real sobre las dos
- * escenas implicadas) y apila encima subtítulos, post-proceso VHS y
- * la mezcla de audio.
+ * Monta las 7 escenas 2.5D mediante <Sequence> con los límites exactos de
+ * `SCENES` (0..2683 @ 30 fps), envuelve el contenido visual con
+ * <VhsPostProcess> (SIN shake) y apila encima las transiciones ancladas a
+ * objetos, los subtítulos cinéticos y la mezcla de audio.
+ *
+ * CERO screen shake: no hay translate(sin/cos) ni rotate(sin) oscilatorio;
+ * todo el movimiento vive dentro de cada escena como zoom/paneo motivado.
  */
 
 interface SceneSpec {
@@ -36,72 +32,66 @@ interface SceneSpec {
 }
 
 const SCENE_SPECS: SceneSpec[] = [
-  { start: 0, end: 489, Component: Scene1CrtHook },
-  { start: 489, end: 846, Component: Scene2MaryBedroom },
-  { start: 846, end: 1113, Component: Scene3RetroEmailRetake },
-  { start: 1113, end: 1347, Component: Scene4BiologicalForest },
-  { start: 1347, end: TOTAL_FRAMES, Component: Scene5ChillingOutro },
+  {
+    start: SCENES.scene1.start,
+    end: SCENES.scene1.end,
+    Component: Scene1FogCapture,
+  },
+  {
+    start: SCENES.scene2.start,
+    end: SCENES.scene2.end,
+    Component: Scene2Anomalies,
+  },
+  {
+    start: SCENES.scene3.start,
+    end: SCENES.scene3.end,
+    Component: Scene3ForumStop,
+  },
+  {
+    start: SCENES.scene4.start,
+    end: SCENES.scene4.end,
+    Component: Scene4NotchAndStream,
+  },
+  {
+    start: SCENES.scene5.start,
+    end: SCENES.scene5.end,
+    Component: Scene5ChangelogsAndSeed,
+  },
+  {
+    start: SCENES.scene6.start,
+    end: SCENES.scene6.end,
+    Component: Scene6ModernRetakes,
+  },
+  {
+    start: SCENES.scene7.start,
+    end: SCENES.scene7.end,
+    Component: Scene7FinalQuestion,
+  },
 ];
 
-/** Fronteras con whip-pan: duración del barrido en frames. */
-const WHIP_WINDOWS: Record<number, number> = {
-  846: 10,
-  1113: 12,
-};
-
 export const MainComposition: React.FC = () => {
-  const frame = useCurrentFrame();
-  const { width } = useVideoConfig();
-
   return (
     <AbsoluteFill style={{ backgroundColor: "#040507" }}>
-      {/* Escenas con deslizamiento whip-pan real en las fronteras */}
-      {SCENE_SPECS.map(({ start, end, Component }, i) => {
-        const whipIn = WHIP_WINDOWS[start] ?? 0;
-        const whipOut = WHIP_WINDOWS[end] ?? 0;
-        if (frame < start || frame >= end + whipOut) {
-          return null;
-        }
-
-        let tx = 0;
-        if (whipIn > 0 && frame < start + whipIn) {
-          tx = interpolate(frame, [start, start + whipIn], [width, 0], {
-            easing: Easing.in(Easing.cubic),
-            extrapolateLeft: "clamp",
-            extrapolateRight: "clamp",
-          });
-        } else if (whipOut > 0 && frame >= end) {
-          tx = interpolate(frame, [end, end + whipOut], [0, -width * 0.65], {
-            easing: Easing.out(Easing.cubic),
-            extrapolateLeft: "clamp",
-            extrapolateRight: "clamp",
-          });
-        }
-
-        return (
-          <AbsoluteFill
-            key={i}
-            style={{ transform: `translateX(${tx}px)`, overflow: "hidden" }}
+      {/* Contenido visual con post-procesado VHS suave (cero shake) */}
+      <VhsPostProcess>
+        {SCENE_SPECS.map(({ start, end, Component }) => (
+          <Sequence
+            key={start}
+            from={start}
+            durationInFrames={end - start}
           >
-            <Sequence from={start} durationInFrames={end - start + whipOut}>
-              <Camera25D sceneStart={start} sceneEnd={end}>
-                <Component />
-              </Camera25D>
-            </Sequence>
-          </AbsoluteFill>
-        );
-      })}
+            <Component />
+          </Sequence>
+        ))}
+      </VhsPostProcess>
 
-      {/* Transiciones dinámicas entre escenas */}
+      {/* Transiciones ancladas a objetos entre escenas */}
       <SceneTransitions />
 
       {/* Subtítulos cinéticos palabra por palabra */}
       <KineticSubtitles />
 
-      {/* Post-procesado VHS + HUD */}
-      <VhsPostProcess />
-
-      {/* Mezcla de audio */}
+      {/* Mezcla de audio: narración + música con ducking + SFX suaves */}
       <AudioMaster />
     </AbsoluteFill>
   );

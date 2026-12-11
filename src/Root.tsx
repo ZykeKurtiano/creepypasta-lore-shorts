@@ -1,4 +1,4 @@
-import React from "react";
+﻿import React from "react";
 import { Composition } from "remotion";
 import { MainComposition } from "./MainComposition";
 import {

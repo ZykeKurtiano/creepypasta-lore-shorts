@@ -1,4 +1,4 @@
-import React from "react";
+﻿import React from "react";
 import { interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
 import { TRANSCRIPT_WORDS, WordTiming } from "../data/transcript";
 import { FONT_SANS } from "./SafeZone";
