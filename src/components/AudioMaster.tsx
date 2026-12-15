@@ -1,22 +1,29 @@
 import React from "react";
 import { Audio, interpolate, Sequence, staticFile } from "remotion";
 import { TRANSCRIPT_WORDS } from "../data/transcript";
-import { FPS, NARRATION_DURATION_SEC, TOTAL_FRAMES } from "../data/episodeConfig";
+import {
+  BEATS,
+  FPS,
+  NARRATION_DURATION_SEC,
+  TOTAL_FRAMES,
+} from "../data/episodeConfig";
 
 /**
- * AudioMaster — Mezcla de audio del episodio:
+ * AudioMaster v11 — Mezcla de audio del episodio:
  *  - narracion.mp3 al volumen 1.0 constante,
- *  - musica_terror.mp3 con ducking: 0.12 con voz activa, subida suave a
- *    0.35 en pausas (>= 0.40s) y en el cierre final (frames 1526–1583),
- *    con fundido limpio a 0.0 en los últimos 18 frames (1565–1583),
- *  - SFX con <Sequence> + <Audio> en cortes e impactos.
+ *  - musica_terror.mp3 con ducking equilibrado: 0.14 con voz activa,
+ *    subida suave a 0.26 en pausas (>= 0.35s), suavizado con media móvil
+ *    de 12 frames (-6..+6) y fundido limpio a 0.0 en los últimos 28 frames,
+ *  - los 5 SFX de public/sfx/ disparados en los micro-beats (0.22–0.28).
  */
 
-const MUSIC_VOICE = 0.12;
-const MUSIC_PAUSE = 0.35;
-const MIN_PAUSE_SEC = 0.4;
-const FINAL_FADE_START = 1565;
-const FINAL_FADE_END = 1583;
+const MUSIC_VOICE = 0.14;
+const MUSIC_PAUSE = 0.26;
+const MIN_PAUSE_SEC = 0.35;
+const RAMP_SEC = 0.25;
+
+const FINAL_FADE_START = TOTAL_FRAMES - 28;
+const FINAL_FADE_END = TOTAL_FRAMES;
 
 const LAST_WORD_END = TRANSCRIPT_WORDS.reduce(
   (max, w) => Math.max(max, w.end),
@@ -53,14 +60,14 @@ function rawTargetAt(t: number): number {
     return MUSIC_VOICE;
   }
 
-  // Rampas suaves de entrada/salida de la pausa (0.35 s cada una).
-  const into = Math.min(1, (t - gapStart) / 0.35);
-  const out = Math.min(1, (gapEnd - t) / 0.35);
+  // Rampas suaves de entrada/salida de la pausa.
+  const into = Math.min(1, (t - gapStart) / RAMP_SEC);
+  const out = Math.min(1, (gapEnd - t) / RAMP_SEC);
   const k = Math.max(0, Math.min(into, out));
   return MUSIC_VOICE + (MUSIC_PAUSE - MUSIC_VOICE) * k;
 }
 
-// Objetivos suavizados (media móvil ±3 frames → ataque/relajación ~0.2 s).
+// Objetivos suavizados (media móvil de 12 frames, -6..+6).
 const SMOOTHED_TARGETS: number[] = (() => {
   const raw: number[] = [];
   for (let f = 0; f <= TOTAL_FRAMES; f++) {
@@ -70,7 +77,7 @@ const SMOOTHED_TARGETS: number[] = (() => {
   for (let f = 0; f <= TOTAL_FRAMES; f++) {
     let sum = 0;
     let n = 0;
-    for (let d = -3; d <= 3; d++) {
+    for (let d = -6; d <= 6; d++) {
       const idx = Math.min(TOTAL_FRAMES, Math.max(0, f + d));
       sum += raw[idx];
       n++;
@@ -82,7 +89,7 @@ const SMOOTHED_TARGETS: number[] = (() => {
 
 /**
  * Volumen de la música para un frame dado.
- * Ducking 0.12 (voz) ↔ 0.35 (pausas y cierre), fundido final a 0.0.
+ * Ducking 0.14 (voz) ↔ 0.26 (pausas y cierre), fundido final a 0.0.
  */
 export const computeDuckedMusicVolume = (
   frame: number,
@@ -117,37 +124,27 @@ export const AudioMaster: React.FC = () => {
         volume={(f) => computeDuckedMusicVolume(f)}
       />
 
-      {/* SFX: flash de cámara */}
-      <Sequence from={136}>
-        <Audio src={staticFile("sfx/camera_flash.mp3")} volume={0.58} />
+      {/* SFX suaves sincronizados con BEATS */}
+      <Sequence from={BEATS.carCrashFrame - 4}>
+        <Audio src={staticFile("sfx/car_crash_impact.mp3")} volume={0.27} />
       </Sequence>
-      <Sequence from={258}>
-        <Audio src={staticFile("sfx/camera_flash.mp3")} volume={0.38} />
+      <Sequence from={BEATS.slendermanStaticFrame - 6}>
+        <Audio src={staticFile("sfx/slender_static_drone.mp3")} volume={0.25} />
       </Sequence>
-      <Sequence from={1346}>
-        <Audio src={staticFile("sfx/camera_flash.mp3")} volume={0.48} />
+      <Sequence from={BEATS.whiteHandShoulderFrame - 4}>
+        <Audio src={staticFile("sfx/slender_static_drone.mp3")} volume={0.26} />
       </Sequence>
-
-      {/* SFX: estática VHS en cortes de acto */}
-      <Sequence from={486}>
-        <Audio src={staticFile("sfx/vhs_glitch.mp3")} volume={0.42} />
+      <Sequence from={BEATS.hatchetsGrabFrame - 2}>
+        <Audio src={staticFile("sfx/hatchet_grab_metal.mp3")} volume={0.26} />
       </Sequence>
-      <Sequence from={844}>
-        <Audio src={staticFile("sfx/vhs_glitch.mp3")} volume={0.36} />
+      <Sequence from={BEATS.policeSirensFrame - 4}>
+        <Audio src={staticFile("sfx/distant_siren_tv.mp3")} volume={0.23} />
       </Sequence>
-      <Sequence from={1110}>
-        <Audio src={staticFile("sfx/vhs_glitch.mp3")} volume={0.42} />
+      <Sequence from={BEATS.newsBroadcastTvFrame - 4}>
+        <Audio src={staticFile("sfx/distant_siren_tv.mp3")} volume={0.22} />
       </Sequence>
-
-      {/* SFX: golpe subgrave en revelaciones clave */}
-      <Sequence from={422}>
-        <Audio src={staticFile("sfx/deep_growl_boom.mp3")} volume={0.45} />
-      </Sequence>
-      <Sequence from={1272}>
-        <Audio src={staticFile("sfx/deep_growl_boom.mp3")} volume={0.58} />
-      </Sequence>
-      <Sequence from={1462}>
-        <Audio src={staticFile("sfx/deep_growl_boom.mp3")} volume={0.62} />
+      <Sequence from={BEATS.fireIgniteFrame - 4}>
+        <Audio src={staticFile("sfx/fire_ignite_roar.mp3")} volume={0.28} />
       </Sequence>
     </>
   );

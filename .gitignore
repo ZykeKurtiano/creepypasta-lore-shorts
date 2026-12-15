@@ -3,6 +3,9 @@ node_modules/
 
 # Preview & temporary renders
 .preview/
+.prompts/
+public/ticcitoby-music.*
+public/*-music.*
 *.mp4
 *.tmp
 *.bak

@@ -1,98 +1,64 @@
 import React from "react";
-import {
-  AbsoluteFill,
-  Easing,
-  interpolate,
-  Sequence,
-  useCurrentFrame,
-  useVideoConfig,
-} from "remotion";
+import { AbsoluteFill, Sequence } from "remotion";
 import { AudioMaster } from "./components/AudioMaster";
 import { Camera25D } from "./components/Camera25D";
 import { KineticSubtitles } from "./components/KineticSubtitles";
 import { SceneTransitions } from "./components/SceneTransitions";
 import { VhsPostProcess } from "./components/VhsPostProcess";
-import { TOTAL_FRAMES } from "./data/episodeConfig";
-import { Scene1CrtHook } from "./scenes/Scene1CrtHook";
-import { Scene2MaryBedroom } from "./scenes/Scene2MaryBedroom";
-import { Scene3RetroEmailRetake } from "./scenes/Scene3RetroEmailRetake";
-import { Scene4BiologicalForest } from "./scenes/Scene4BiologicalForest";
-import { Scene5ChillingOutro } from "./scenes/Scene5ChillingOutro";
+import { SCENES } from "./data/episodeConfig";
+import { Scene1TobyDisorders } from "./scenes/Scene1TobyDisorders";
+import { Scene2LyraCrashHome } from "./scenes/Scene2LyraCrashHome";
+import { Scene3SlendermanDecay } from "./scenes/Scene3SlendermanDecay";
+import { Scene4KitchenGarage } from "./scenes/Scene4KitchenGarage";
+import { Scene5FireWallSirens } from "./scenes/Scene5FireWallSirens";
+import { Scene6ProxyBirth } from "./scenes/Scene6ProxyBirth";
+import { Scene7NewsForestOutro } from "./scenes/Scene7NewsForestOutro";
 
 /**
- * MainComposition — Orquestador maestro.
+ * MainComposition v11 — Orquestador maestro del Ticci-Toby Lore Short.
  *
- * Monta las 5 escenas 2.5D en <Sequence>, envuelve cada una con la
- * Camera25D (handheld + zoom punches), ejecuta las transiciones
- * dinámicas entre escenas (deslizamiento whip-pan real sobre las dos
- * escenas implicadas) y apila encima subtítulos, post-proceso VHS y
- * la mezcla de audio.
+ * Monta las 7 escenas 2.5D en <Sequence> usando los límites exactos de SCENES
+ * (episodeConfig.ts), envuelve cada una con Camera25D (zoomDrift 0.04, CERO
+ * shake) y apila encima las transiciones físicas, los subtítulos cinéticos,
+ * el post-proceso VHS y la mezcla de audio.
  */
 
 interface SceneSpec {
-  start: number;
-  end: number;
+  scene: { start: number; end: number };
   Component: React.FC;
 }
 
 const SCENE_SPECS: SceneSpec[] = [
-  { start: 0, end: 489, Component: Scene1CrtHook },
-  { start: 489, end: 846, Component: Scene2MaryBedroom },
-  { start: 846, end: 1113, Component: Scene3RetroEmailRetake },
-  { start: 1113, end: 1347, Component: Scene4BiologicalForest },
-  { start: 1347, end: TOTAL_FRAMES, Component: Scene5ChillingOutro },
+  { scene: SCENES.scene1, Component: Scene1TobyDisorders },
+  { scene: SCENES.scene2, Component: Scene2LyraCrashHome },
+  { scene: SCENES.scene3, Component: Scene3SlendermanDecay },
+  { scene: SCENES.scene4, Component: Scene4KitchenGarage },
+  { scene: SCENES.scene5, Component: Scene5FireWallSirens },
+  { scene: SCENES.scene6, Component: Scene6ProxyBirth },
+  { scene: SCENES.scene7, Component: Scene7NewsForestOutro },
 ];
 
-/** Fronteras con whip-pan: duración del barrido en frames. */
-const WHIP_WINDOWS: Record<number, number> = {
-  846: 10,
-  1113: 12,
-};
-
 export const MainComposition: React.FC = () => {
-  const frame = useCurrentFrame();
-  const { width } = useVideoConfig();
-
   return (
     <AbsoluteFill style={{ backgroundColor: "#040507" }}>
-      {/* Escenas con deslizamiento whip-pan real en las fronteras */}
-      {SCENE_SPECS.map(({ start, end, Component }, i) => {
-        const whipIn = WHIP_WINDOWS[start] ?? 0;
-        const whipOut = WHIP_WINDOWS[end] ?? 0;
-        if (frame < start || frame >= end + whipOut) {
-          return null;
-        }
-
-        let tx = 0;
-        if (whipIn > 0 && frame < start + whipIn) {
-          tx = interpolate(frame, [start, start + whipIn], [width, 0], {
-            easing: Easing.in(Easing.cubic),
-            extrapolateLeft: "clamp",
-            extrapolateRight: "clamp",
-          });
-        } else if (whipOut > 0 && frame >= end) {
-          tx = interpolate(frame, [end, end + whipOut], [0, -width * 0.65], {
-            easing: Easing.out(Easing.cubic),
-            extrapolateLeft: "clamp",
-            extrapolateRight: "clamp",
-          });
-        }
-
-        return (
-          <AbsoluteFill
-            key={i}
-            style={{ transform: `translateX(${tx}px)`, overflow: "hidden" }}
+      {/* Las 7 escenas envueltas en <Sequence> + <Camera25D> (sin shake) */}
+      {SCENE_SPECS.map(({ scene, Component }, i) => (
+        <Sequence
+          key={i}
+          from={scene.start}
+          durationInFrames={scene.end - scene.start}
+        >
+          <Camera25D
+            sceneStart={scene.start}
+            sceneEnd={scene.end}
+            zoomDrift={0.04}
           >
-            <Sequence from={start} durationInFrames={end - start + whipOut}>
-              <Camera25D sceneStart={start} sceneEnd={end}>
-                <Component />
-              </Camera25D>
-            </Sequence>
-          </AbsoluteFill>
-        );
-      })}
+            <Component />
+          </Camera25D>
+        </Sequence>
+      ))}
 
-      {/* Transiciones dinámicas entre escenas */}
+      {/* Transiciones físicas limpias entre escenas */}
       <SceneTransitions />
 
       {/* Subtítulos cinéticos palabra por palabra */}
