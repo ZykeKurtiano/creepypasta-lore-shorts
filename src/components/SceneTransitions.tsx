@@ -1,318 +1,284 @@
-import React, { useEffect, useRef } from "react";
+import React from "react";
 import {
   AbsoluteFill,
+  Easing,
   interpolate,
-  random,
   useCurrentFrame,
 } from "remotion";
-import { flashEnvelope } from "./Camera25D";
 
 /**
- * SceneTransitions — Transiciones dinámicas entre escenas (frames globales):
- *  - frame 138 y 260: estallido de flash de cámara vintage + postimagen fría
- *    con división cromática.
- *  - frame 489: desgarro de tracking VHS + ráfaga de estática (12 frames).
- *  - frame 846: barrido horizontal whip-pan (streak de motion blur, 10 frames;
- *    el deslizamiento translateX real lo aplica MainComposition).
- *  - frame 1113: whip-pan + interferencia VHS (12 frames).
- *  - frame 1347: apagón duro / destello carmesí hacia el close-up final.
+ * SceneTransitions v11 — Transiciones físicas limpias SIN SHAKE.
+ *
+ * Fronteras exactas de SCENES (frames globales):
+ *   828  (1→2): corte de celuloide negro + destello de fotograma suave (12).
+ *   1107 (2→3): iris-out / iris-in circular limpio de caricatura de 1930 (14).
+ *   1422 (3→4): barrido horizontal limpio de ventana retro (12).
+ *   1958 (4→5): velo de tinta sepia cálida escurriendo suavemente (14).
+ *   2370 (5→6): destello de cambio de carrete metálico en proyector (12).
+ *   2659 (6→7): destello diagonal monocromático/sepia suave (12).
+ *
+ * CERO translate/rotate de cámara, CERO shake; solo velos, iris y destellos
+ * de opacidad pura apilados sobre el cuadro.
  */
 
-const TearStatic: React.FC<{ opacity: number }> = ({ opacity }) => {
+/** Envolvente con guarda de rango explícita (sin sangrado de valores). */
+function env(
+  frame: number,
+  start: number,
+  end: number,
+  vals: number[],
+  easing?: (t: number) => number
+): number {
+  if (frame < start) return vals[0];
+  if (frame > end) return vals[vals.length - 1];
+  const points: number[] = [];
+  const n = vals.length;
+  for (let i = 0; i < n; i++) {
+    points.push(start + ((end - start) * i) / (n - 1));
+  }
+  return interpolate(frame, points, vals, {
+    easing,
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
+}
+
+/** Recorte de un círculo sobre negro (iris clásica de caricatura). */
+function irisHolePath(cx: number, cy: number, r: number): string {
+  const rr = Math.max(0.0001, r);
+  return `M 0 0 H 1080 V 1920 H 0 Z M ${cx - rr} ${cy} A ${rr} ${rr} 0 1 0 ${
+    cx + rr
+  } ${cy} A ${rr} ${rr} 0 1 0 ${cx - rr} ${cy} Z`;
+}
+
+// --- 1→2: corte de celuloide negro + destello de fotograma suave ---
+const CelluloidCut: React.FC = () => {
   const frame = useCurrentFrame();
-  const ref = useRef<HTMLCanvasElement | null>(null);
-
-  useEffect(() => {
-    const canvas = ref.current;
-    if (!canvas) {
-      return;
-    }
-    const ctx = canvas.getContext("2d");
-    if (!ctx) {
-      return;
-    }
-    const w = 96;
-    const h = 160;
-    const img = ctx.createImageData(w, h);
-    const tearY = 50 + Math.round((frame * 13) % 90);
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
-        const g = random(frame * 77 + y * w + x);
-        const v = g > 0.5 ? 235 : 18;
-        const shift =
-          y > tearY ? Math.round((random(frame * 3 + y * 5) - 0.5) * 16) : 0;
-        const sx = (x + shift + w) % w;
-        const idx = (y * w + sx) * 4;
-        img.data[idx] = v;
-        img.data[idx + 1] = v;
-        img.data[idx + 2] = v;
-        img.data[idx + 3] = g > 0.5 ? 210 : 95;
-      }
-    }
-    ctx.putImageData(img, 0, 0);
-  }, [frame]);
-
+  if (frame < 828 || frame > 840) return null;
+  const black = env(frame, 828, 840, [0, 1, 0.92, 0]);
+  const flash = env(frame, 830, 835, [0, 0.34, 0]);
   return (
-    <canvas
-      ref={ref}
-      width={96}
-      height={160}
-      style={{
-        position: "absolute",
-        inset: 0,
-        width: "100%",
-        height: "100%",
-        imageRendering: "pixelated",
-        opacity,
-        mixBlendMode: "screen",
-      }}
-    />
+    <>
+      {black > 0.004 && (
+        <AbsoluteFill style={{ background: "#000000", opacity: black }} />
+      )}
+      {flash > 0.004 && (
+        <AbsoluteFill style={{ background: "#f4f2ea", opacity: flash }} />
+      )}
+      {black > 0.004 && (
+        <svg
+          viewBox="0 0 1080 1920"
+          style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}
+        >
+          {/* Línea de fotograma de celuloide */}
+          <line x1="0" y1="960" x2="1080" y2="960" stroke="#ecece6" strokeWidth="2" opacity={0.22 * black} />
+          {[0, 1, 2, 3].map((i) => (
+            <rect
+              key={`frm-${i}`}
+              x={i * 270}
+              y="948"
+              width="18"
+              height="24"
+              rx="2"
+              fill="#ecece6"
+              opacity={0.18 * black}
+            />
+          ))}
+        </svg>
+      )}
+    </>
   );
 };
 
-const WhipStreak: React.FC<{ from: number; len: number; opacity: number }> = ({
-  from,
-  len,
-  opacity,
-}) => {
+// --- 2→3: iris-out / iris-in circular limpio de caricatura de 1930 ---
+const IrisWipe: React.FC = () => {
   const frame = useCurrentFrame();
-  const bars = [0, 1, 2, 3, 4, 5, 6];
+  if (frame < 1107 || frame > 1121) return null;
+  const r = env(frame, 1107, 1121, [1500, 0, 1500], Easing.inOut(Easing.cubic));
   return (
-    <AbsoluteFill style={{ overflow: "hidden" }}>
-      {bars.map((k) => {
-        const x = interpolate(
-          frame,
-          [from, from + len],
-          [-240 + k * 96, 1080 + k * 46],
-          { extrapolateLeft: "clamp", extrapolateRight: "clamp" }
-        );
-        return (
-          <div
-            key={k}
-            style={{
-              position: "absolute",
-              top: -60,
-              left: x,
-              width: 66 + k * 26,
-              height: 2040,
-              background:
-                "linear-gradient(90deg, transparent, rgba(214,238,255,0.16), transparent)",
-              filter: "blur(6px)",
-              opacity,
-            }}
-          />
-        );
-      })}
-      {/* Borde luminoso del barrido */}
-      <div
-        style={{
-          position: "absolute",
-          top: 0,
-          left: interpolate(frame, [from, from + len], [-60, 1120], {
-            extrapolateLeft: "clamp",
-            extrapolateRight: "clamp",
-          }),
-          width: 5,
-          height: 1920,
-          background:
-            "linear-gradient(180deg, transparent, rgba(240,248,255,0.9), transparent)",
-          filter: "blur(1px)",
-          opacity: opacity * 0.9,
-        }}
-      />
-      {/* Oscurecimiento direccional */}
-      <div
-        style={{
-          position: "absolute",
-          inset: 0,
-          background:
-            "linear-gradient(90deg, rgba(2,3,5,0.5), transparent 35%, transparent 65%, rgba(2,3,5,0.5))",
-          opacity,
-        }}
-      />
+    <svg
+      viewBox="0 0 1080 1920"
+      style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}
+    >
+      <path d={irisHolePath(540, 960, r)} fill="#000000" fillRule="evenodd" />
+      {/* Aro sepia de la iris clásica */}
+      {r > 4 && (
+        <circle
+          cx="540"
+          cy="960"
+          r={Math.min(r, 1500)}
+          fill="none"
+          stroke="#b89c72"
+          strokeWidth="5"
+          opacity="0.4"
+        />
+      )}
+    </svg>
+  );
+};
+
+// --- 3→4: barrido horizontal limpio de ventana retro ---
+const RetroWipe: React.FC = () => {
+  const frame = useCurrentFrame();
+  if (frame < 1422 || frame > 1434) return null;
+  const x = env(frame, 1422, 1434, [-180, 1260], Easing.inOut(Easing.cubic));
+  const glare = env(frame, 1422, 1434, [0, 0.6, 0.2, 0]);
+  return (
+    <>
+      {glare > 0.004 && (
+        <AbsoluteFill
+          style={{
+            background:
+              "linear-gradient(90deg, transparent 0%, rgba(214,238,255,0.14) 35%, rgba(240,248,255,0.04) 70%, transparent 100%)",
+            opacity: glare,
+          }}
+        />
+      )}
+      <svg
+        viewBox="0 0 1080 1920"
+        style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}
+      >
+        <defs>
+          <linearGradient id="retroWipeBand" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stopColor="rgba(230,238,248,0)" />
+            <stop offset="50%" stopColor="rgba(230,238,248,0.5)" />
+            <stop offset="100%" stopColor="rgba(230,238,248,0)" />
+          </linearGradient>
+        </defs>
+        <rect x={x - 130} y="0" width="260" height="1920" fill="url(#retroWipeBand)" opacity={0.7 * glare} />
+        <line x1={x} y1="0" x2={x} y2="1920" stroke="#f4f8ff" strokeWidth="4" opacity={0.85 * glare} />
+      </svg>
+    </>
+  );
+};
+
+// --- 4→5: velo de tinta sepia cálida escurriendo suavemente ---
+const SepiaInkVeil: React.FC = () => {
+  const frame = useCurrentFrame();
+  if (frame < 1958 || frame > 1972) return null;
+  const cover = env(frame, 1958, 1972, [0, 1, 1, 0], Easing.inOut(Easing.cubic));
+  return (
+    <AbsoluteFill style={{ opacity: cover, pointerEvents: "none" }}>
+      <svg
+        viewBox="0 0 1080 1920"
+        style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}
+      >
+        <defs>
+          <linearGradient id="s5veilGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#4d3a26" />
+            <stop offset="55%" stopColor="#2a1f14" />
+            <stop offset="100%" stopColor="#1a140e" />
+          </linearGradient>
+        </defs>
+        <rect x="0" y="0" width="1080" height="1920" fill="url(#s5veilGrad)" />
+        {/* Gotas sepia escurriendo */}
+        {[0, 1, 2, 3, 4, 5, 6].map((i) => {
+          const x = 70 + i * 155;
+          const len = 140 + cover * 640 + (i % 3) * 150;
+          return (
+            <g key={`drop-${i}`}>
+              <path
+                d={`M ${x} 0 L ${x + 14} 0 L ${x + 5} ${len} L ${x - 4} ${len} Z`}
+                fill="#1a120b"
+                opacity="0.8"
+              />
+              <circle cx={x + 1} cy={len} r={6 + (i % 3) * 3} fill="#1a120b" opacity="0.72" />
+            </g>
+          );
+        })}
+        <rect x="0" y="0" width="1080" height="6" fill="#b89c72" opacity={0.32 * cover} />
+      </svg>
     </AbsoluteFill>
   );
 };
 
-export const SceneTransitions: React.FC = () => {
+// --- 5→6: destello de cambio de carrete metálico en proyector ---
+const ReelSwapFlash: React.FC = () => {
   const frame = useCurrentFrame();
-
-  // --- Destellos de cámara dentro de la escena 1 ---
-  const flash1 = flashEnvelope(frame, 138, 24, 1);
-  const flash1After =
-    frame >= 144 && frame <= 185
-      ? interpolate(frame, [144, 185], [0.26, 0])
-      : 0;
-  const flash2 = flashEnvelope(frame, 260, 17, 0.6);
-  const flash2After =
-    frame >= 266 && frame <= 296
-      ? interpolate(frame, [266, 296], [0.16, 0])
-      : 0;
-  const coldAfter = Math.max(flash1After, flash2After);
-
-  // --- Desgarro VHS (Scene 1 → 2) ---
-  const tear489 = interpolate(frame, [487, 489, 495, 497], [0, 1, 1, 0], {
-    extrapolateLeft: "clamp",
-    extrapolateRight: "clamp",
-  });
-
-  // --- Whip-pan (Scene 2 → 3) ---
-  const whip846 = interpolate(frame, [846, 850, 854, 856], [0, 0.95, 0.5, 0], {
-    extrapolateLeft: "clamp",
-    extrapolateRight: "clamp",
-  });
-
-  // --- Whip-pan + glitch (Scene 3 → 4) ---
-  const whip1113 = interpolate(
-    frame,
-    [1113, 1117, 1121, 1125],
-    [0, 0.9, 0.55, 0],
-    {
-      extrapolateLeft: "clamp",
-      extrapolateRight: "clamp",
-    }
-  );
-  const tear1113 = interpolate(frame, [1111, 1113, 1119, 1121], [0, 1, 1, 0], {
-    extrapolateLeft: "clamp",
-    extrapolateRight: "clamp",
-  });
-
-  // --- Apagón duro / destello carmesí (Scene 4 → 5) ---
-  // (Guardas de rango explícitas: extrapolateLeft clamp filtraría estos
-  // valores sobre TODOS los frames anteriores.)
-  const black =
-    frame >= 1346 && frame <= 1352
-      ? interpolate(frame, [1346, 1348, 1352], [1, 0.7, 0])
-      : 0;
-  const whiteSnap =
-    frame >= 1347 && frame <= 1349
-      ? interpolate(frame, [1347, 1348, 1349], [0.75, 1, 0])
-      : 0;
-  const crimson =
-    frame >= 1348 && frame <= 1355
-      ? interpolate(frame, [1348, 1351, 1355], [0.85, 0.4, 0])
-      : 0;
-
-  const flashTotal = Math.max(flash1, flash2) + flash1After * 0.5;
-
+  if (frame < 2370 || frame > 2382) return null;
+  const flash = env(frame, 2370, 2382, [0, 0.9, 0.42, 0]);
+  const rot = frame * 7;
   return (
-    <AbsoluteFill style={{ zIndex: 20, pointerEvents: "none" }}>
-      {/* Flash cámara 1 (smile.jpg) */}
-      {flash1 > 0.004 ? (
-        <AbsoluteFill style={{ background: "#F7FAFD", opacity: flash1 }} />
-      ) : null}
-      {/* Flash cámara 2 (flash) */}
-      {flash2 > 0.004 ? (
-        <AbsoluteFill style={{ background: "#EDF2F8", opacity: flash2 }} />
-      ) : null}
-      {/* Postimagen fría + división cromática */}
-      {coldAfter > 0.004 ? (
-        <AbsoluteFill>
-          <AbsoluteFill
-            style={{ background: "#B9D4EC", opacity: coldAfter }}
-          />
-          <div
-            style={{
-              position: "absolute",
-              top: 0,
-              bottom: 0,
-              left: 0,
-              width: 44,
-              background: "rgba(34,211,238,0.5)",
-              opacity: coldAfter,
-            }}
-          />
-          <div
-            style={{
-              position: "absolute",
-              top: 0,
-              bottom: 0,
-              right: 0,
-              width: 44,
-              background: "rgba(244,63,94,0.5)",
-              opacity: coldAfter,
-            }}
-          />
-        </AbsoluteFill>
-      ) : null}
-
-      {/* Desgarro VHS 489 */}
-      {tear489 > 0.004 ? <TearStatic opacity={tear489} /> : null}
-      {tear489 > 0.004 ? (
-        <div
+    <>
+      {flash > 0.004 && (
+        <AbsoluteFill
           style={{
-            position: "absolute",
-            left: 0,
-            right: 0,
-            top: interpolate(frame, [489, 501], [820, 700], {
-              extrapolateLeft: "clamp",
-              extrapolateRight: "clamp",
-            }),
-            height: 3,
-            background: "rgba(230,244,255,0.8)",
-            boxShadow: "0 0 18px rgba(34,211,238,0.8)",
-            opacity: tear489,
+            background:
+              "radial-gradient(circle at 50% 42%, rgba(214,220,232,0.5) 0%, rgba(120,128,146,0.22) 42%, rgba(20,22,28,0) 78%)",
+            opacity: flash,
           }}
         />
-      ) : null}
+      )}
+      {flash > 0.004 && (
+        <svg
+          viewBox="0 0 1080 1920"
+          style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}
+        >
+          <g transform="translate(540, 760)" opacity={flash * 0.9}>
+            <g transform={`rotate(${rot})`}>
+              <circle cx="0" cy="0" r="280" fill="none" stroke="#8d8d94" strokeWidth="5" opacity="0.5" />
+              <circle cx="0" cy="0" r="240" fill="none" stroke="#3a3f4d" strokeWidth="3" opacity="0.6" />
+              {Array.from({ length: 6 }).map((_, i) => (
+                <rect
+                  key={`spoke-${i}`}
+                  x="-8"
+                  y="-250"
+                  width="16"
+                  height="250"
+                  fill="#8d8d94"
+                  opacity="0.35"
+                  transform={`rotate(${i * 60})`}
+                />
+              ))}
+            </g>
+            <circle cx="0" cy="0" r="44" fill="#252529" stroke="#0b0b0d" strokeWidth="4" />
+            <circle cx="0" cy="0" r="16" fill="#0b0b0d" />
+          </g>
+        </svg>
+      )}
+    </>
+  );
+};
 
-      {/* Whip-pan 846 */}
-      {whip846 > 0.004 ? (
-        <WhipStreak from={846} len={10} opacity={whip846} />
-      ) : null}
+// --- 6→7: destello diagonal monocromático/sepia suave ---
+const DiagonalSplitFlash: React.FC = () => {
+  const frame = useCurrentFrame();
+  if (frame < 2659 || frame > 2671) return null;
+  const p = env(frame, 2659, 2671, [0, 0.85, 0.5, 0]);
+  return (
+    <svg
+      viewBox="0 0 1080 1920"
+      style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}
+    >
+      <defs>
+        <clipPath id="s6s7splitLeft">
+          <polygon points="0,0 1080,1920 0,1920" />
+        </clipPath>
+        <clipPath id="s6s7splitRight">
+          <polygon points="0,0 1080,0 1080,1920" />
+        </clipPath>
+      </defs>
+      <g clipPath="url(#s6s7splitLeft)" opacity={0.5 * p}>
+        <rect x="0" y="0" width="1080" height="1920" fill="#121218" />
+      </g>
+      <g clipPath="url(#s6s7splitRight)" opacity={0.5 * p}>
+        <rect x="0" y="0" width="1080" height="1920" fill="#2b2015" />
+      </g>
+      <line x1="0" y1="0" x2="1080" y2="1920" stroke="#ecece6" strokeWidth="4" opacity={0.7 * p} />
+      <line x1="0" y1="0" x2="1080" y2="1920" stroke="#b89c72" strokeWidth="14" opacity={0.22 * p} />
+    </svg>
+  );
+};
 
-      {/* Whip-pan + glitch 1113 */}
-      {whip1113 > 0.004 ? (
-        <WhipStreak from={1113} len={12} opacity={whip1113} />
-      ) : null}
-      {tear1113 > 0.004 ? <TearStatic opacity={tear1113 * 0.9} /> : null}
-
-      {/* Apagón duro + destello carmesí 1347 */}
-      {black > 0.004 ? (
-        <AbsoluteFill style={{ background: "#000000", opacity: black }} />
-      ) : null}
-      {whiteSnap > 0.004 ? (
-        <AbsoluteFill
-          style={{ background: "#FFFFFF", opacity: whiteSnap }}
-        />
-      ) : null}
-      {crimson > 0.004 ? (
-        <AbsoluteFill style={{ background: "#7F1D1D", opacity: crimson }} />
-      ) : null}
-
-      {/* División cromática global en picos de tensión (flash 1) */}
-      {flashTotal > 0.02 ? (
-        <AbsoluteFill style={{ mixBlendMode: "screen" }}>
-          <div
-            style={{
-              position: "absolute",
-              top: 0,
-              bottom: 0,
-              left: 0,
-              width: interpolate(flashTotal, [0, 1], [0, 34], {
-                extrapolateLeft: "clamp",
-                extrapolateRight: "clamp",
-              }),
-              background: "rgba(34,211,238,0.35)",
-              opacity: Math.min(1, flashTotal),
-            }}
-          />
-          <div
-            style={{
-              position: "absolute",
-              top: 0,
-              bottom: 0,
-              right: 0,
-              width: interpolate(flashTotal, [0, 1], [0, 34], {
-                extrapolateLeft: "clamp",
-                extrapolateRight: "clamp",
-              }),
-              background: "rgba(244,63,94,0.35)",
-              opacity: Math.min(1, flashTotal),
-            }}
-          />
-        </AbsoluteFill>
-      ) : null}
+export const SceneTransitions: React.FC = () => {
+  return (
+    <AbsoluteFill style={{ zIndex: 20, pointerEvents: "none" }}>
+      <CelluloidCut />
+      <IrisWipe />
+      <RetroWipe />
+      <SepiaInkVeil />
+      <ReelSwapFlash />
+      <DiagonalSplitFlash />
     </AbsoluteFill>
   );
 };
