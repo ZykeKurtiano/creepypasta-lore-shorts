@@ -1,314 +1,201 @@
-import React, { useEffect, useRef } from "react";
+import React from "react";
 import {
   AbsoluteFill,
+  Easing,
   interpolate,
-  random,
   useCurrentFrame,
 } from "remotion";
-import { flashEnvelope } from "./Camera25D";
+import { SCENES } from "../data/episodeConfig";
 
 /**
- * SceneTransitions — Transiciones dinámicas entre escenas (frames globales):
- *  - frame 138 y 260: estallido de flash de cámara vintage + postimagen fría
- *    con división cromática.
- *  - frame 489: desgarro de tracking VHS + ráfaga de estática (12 frames).
- *  - frame 846: barrido horizontal whip-pan (streak de motion blur, 10 frames;
- *    el deslizamiento translateX real lo aplica MainComposition).
- *  - frame 1113: whip-pan + interferencia VHS (12 frames).
- *  - frame 1347: apagón duro / destello carmesí hacia el close-up final.
+ * SceneTransitions — v12 (SIN SHAKE)
+ * Transiciones limpias de 10-14 frames centradas en los 6 cortes entre
+ * las 7 escenas. CERO translate/rotate de cámara: solo overlays deterministas
+ * que cubren el corte (destellos, telón, parpadeo, flash, acetato y barrido).
  */
 
-const TearStatic: React.FC<{ opacity: number }> = ({ opacity }) => {
-  const frame = useCurrentFrame();
-  const ref = useRef<HTMLCanvasElement | null>(null);
-
-  useEffect(() => {
-    const canvas = ref.current;
-    if (!canvas) {
-      return;
-    }
-    const ctx = canvas.getContext("2d");
-    if (!ctx) {
-      return;
-    }
-    const w = 96;
-    const h = 160;
-    const img = ctx.createImageData(w, h);
-    const tearY = 50 + Math.round((frame * 13) % 90);
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
-        const g = random(frame * 77 + y * w + x);
-        const v = g > 0.5 ? 235 : 18;
-        const shift =
-          y > tearY ? Math.round((random(frame * 3 + y * 5) - 0.5) * 16) : 0;
-        const sx = (x + shift + w) % w;
-        const idx = (y * w + sx) * 4;
-        img.data[idx] = v;
-        img.data[idx + 1] = v;
-        img.data[idx + 2] = v;
-        img.data[idx + 3] = g > 0.5 ? 210 : 95;
-      }
-    }
-    ctx.putImageData(img, 0, 0);
-  }, [frame]);
-
-  return (
-    <canvas
-      ref={ref}
-      width={96}
-      height={160}
-      style={{
-        position: "absolute",
-        inset: 0,
-        width: "100%",
-        height: "100%",
-        imageRendering: "pixelated",
-        opacity,
-        mixBlendMode: "screen",
-      }}
-    />
-  );
-};
-
-const WhipStreak: React.FC<{ from: number; len: number; opacity: number }> = ({
-  from,
-  len,
-  opacity,
-}) => {
-  const frame = useCurrentFrame();
-  const bars = [0, 1, 2, 3, 4, 5, 6];
-  return (
-    <AbsoluteFill style={{ overflow: "hidden" }}>
-      {bars.map((k) => {
-        const x = interpolate(
-          frame,
-          [from, from + len],
-          [-240 + k * 96, 1080 + k * 46],
-          { extrapolateLeft: "clamp", extrapolateRight: "clamp" }
-        );
-        return (
-          <div
-            key={k}
-            style={{
-              position: "absolute",
-              top: -60,
-              left: x,
-              width: 66 + k * 26,
-              height: 2040,
-              background:
-                "linear-gradient(90deg, transparent, rgba(214,238,255,0.16), transparent)",
-              filter: "blur(6px)",
-              opacity,
-            }}
-          />
-        );
-      })}
-      {/* Borde luminoso del barrido */}
-      <div
-        style={{
-          position: "absolute",
-          top: 0,
-          left: interpolate(frame, [from, from + len], [-60, 1120], {
-            extrapolateLeft: "clamp",
-            extrapolateRight: "clamp",
-          }),
-          width: 5,
-          height: 1920,
-          background:
-            "linear-gradient(180deg, transparent, rgba(240,248,255,0.9), transparent)",
-          filter: "blur(1px)",
-          opacity: opacity * 0.9,
-        }}
-      />
-      {/* Oscurecimiento direccional */}
-      <div
-        style={{
-          position: "absolute",
-          inset: 0,
-          background:
-            "linear-gradient(90deg, rgba(2,3,5,0.5), transparent 35%, transparent 65%, rgba(2,3,5,0.5))",
-          opacity,
-        }}
-      />
-    </AbsoluteFill>
-  );
+/** Envolvente triangular con pico en `peak`, entre [a, b]. */
+const envelope = (frame: number, a: number, peak: number, b: number) => {
+  if (frame < a || frame > b) {
+    return 0;
+  }
+  if (frame <= peak) {
+    return interpolate(frame, [a, peak], [0, 1]);
+  }
+  return interpolate(frame, [peak, b], [1, 0]);
 };
 
 export const SceneTransitions: React.FC = () => {
   const frame = useCurrentFrame();
 
-  // --- Destellos de cámara dentro de la escena 1 ---
-  const flash1 = flashEnvelope(frame, 138, 24, 1);
-  const flash1After =
-    frame >= 144 && frame <= 185
-      ? interpolate(frame, [144, 185], [0.26, 0])
-      : 0;
-  const flash2 = flashEnvelope(frame, 260, 17, 0.6);
-  const flash2After =
-    frame >= 266 && frame <= 296
-      ? interpolate(frame, [266, 296], [0.16, 0])
-      : 0;
-  const coldAfter = Math.max(flash1After, flash2After);
+  const s2 = SCENES.scene2.start; // 632
+  const s3 = SCENES.scene3.start; // 980
+  const s4 = SCENES.scene4.start; // 1298
+  const s5 = SCENES.scene5.start; // 1875
+  const s6 = SCENES.scene6.start; // 2225
+  const s7 = SCENES.scene7.start; // 2573
 
-  // --- Desgarro VHS (Scene 1 → 2) ---
-  const tear489 = interpolate(frame, [487, 489, 495, 497], [0, 1, 1, 0], {
+  // 1) scene1 -> 2 : destello cristalino CRT azul-rojo (626..640).
+  const crtFlash = envelope(frame, 626, s2, 640);
+
+  // 2) scene2 -> 3 : telón oscuro cayendo verticalmente (s3-6 .. s3+8).
+  const curtainY = interpolate(frame, [s3 - 6, s3 + 8], [-1920, 1920], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+    easing: Easing.in(Easing.cubic),
+  });
+  const curtainOn = frame >= s3 - 6 && frame <= s3 + 8;
+
+  // 3) scene3 -> 4 : parpadeo limpio de 3 frames de fotograma saltado (1297..1299).
+  const skipBlink = envelope(frame, 1297, s4, 1299);
+
+  // 4) scene4 -> 5 : flash carmesí hacia Chaos -> Snap (1869..1881).
+  const crimsonFlash = envelope(frame, 1869, s5, 1881);
+
+  // 5) scene5 -> 6 : hoja translúcida de acetato cayendo sobre el lente (s6-6 .. s6+8).
+  const celY = interpolate(frame, [s6 - 6, s6 + 8], [-1920, 0], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+    easing: Easing.inOut(Easing.cubic),
+  });
+  const celOn = frame >= s6 - 6 && frame <= s6 + 8;
+
+  // 6) scene6 -> 7 : barrido divisor vertical de alto contraste desde x=540 (s7-6 .. s7+8).
+  const splitHalf = interpolate(frame, [s7 - 6, s7 + 2], [0, 540], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+    easing: Easing.inOut(Easing.cubic),
+  });
+  const splitFade = interpolate(frame, [s7 + 2, s7 + 8], [1, 0], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
   });
-
-  // --- Whip-pan (Scene 2 → 3) ---
-  const whip846 = interpolate(frame, [846, 850, 854, 856], [0, 0.95, 0.5, 0], {
-    extrapolateLeft: "clamp",
-    extrapolateRight: "clamp",
-  });
-
-  // --- Whip-pan + glitch (Scene 3 → 4) ---
-  const whip1113 = interpolate(
-    frame,
-    [1113, 1117, 1121, 1125],
-    [0, 0.9, 0.55, 0],
-    {
-      extrapolateLeft: "clamp",
-      extrapolateRight: "clamp",
-    }
-  );
-  const tear1113 = interpolate(frame, [1111, 1113, 1119, 1121], [0, 1, 1, 0], {
-    extrapolateLeft: "clamp",
-    extrapolateRight: "clamp",
-  });
-
-  // --- Apagón duro / destello carmesí (Scene 4 → 5) ---
-  // (Guardas de rango explícitas: extrapolateLeft clamp filtraría estos
-  // valores sobre TODOS los frames anteriores.)
-  const black =
-    frame >= 1346 && frame <= 1352
-      ? interpolate(frame, [1346, 1348, 1352], [1, 0.7, 0])
-      : 0;
-  const whiteSnap =
-    frame >= 1347 && frame <= 1349
-      ? interpolate(frame, [1347, 1348, 1349], [0.75, 1, 0])
-      : 0;
-  const crimson =
-    frame >= 1348 && frame <= 1355
-      ? interpolate(frame, [1348, 1351, 1355], [0.85, 0.4, 0])
-      : 0;
-
-  const flashTotal = Math.max(flash1, flash2) + flash1After * 0.5;
+  const splitOn = frame >= s7 - 6 && frame <= s7 + 8;
 
   return (
-    <AbsoluteFill style={{ zIndex: 20, pointerEvents: "none" }}>
-      {/* Flash cámara 1 (smile.jpg) */}
-      {flash1 > 0.004 ? (
-        <AbsoluteFill style={{ background: "#F7FAFD", opacity: flash1 }} />
-      ) : null}
-      {/* Flash cámara 2 (flash) */}
-      {flash2 > 0.004 ? (
-        <AbsoluteFill style={{ background: "#EDF2F8", opacity: flash2 }} />
-      ) : null}
-      {/* Postimagen fría + división cromática */}
-      {coldAfter > 0.004 ? (
-        <AbsoluteFill>
+    <AbsoluteFill style={{ zIndex: 600, pointerEvents: "none" }}>
+      {/* 1) CRT azul-rojo */}
+      {crtFlash > 0.004 ? (
+        <AbsoluteFill style={{ mixBlendMode: "screen" }}>
           <AbsoluteFill
-            style={{ background: "#B9D4EC", opacity: coldAfter }}
-          />
-          <div
             style={{
-              position: "absolute",
-              top: 0,
-              bottom: 0,
-              left: 0,
-              width: 44,
-              background: "rgba(34,211,238,0.5)",
-              opacity: coldAfter,
+              background:
+                "linear-gradient(120deg, rgba(59,130,246,0.85) 0%, rgba(255,255,255,0.95) 50%, rgba(239,68,68,0.85) 100%)",
+              opacity: crtFlash,
             }}
           />
           <div
             style={{
               position: "absolute",
-              top: 0,
-              bottom: 0,
+              left: 0,
               right: 0,
-              width: 44,
-              background: "rgba(244,63,94,0.5)",
-              opacity: coldAfter,
+              top: 0,
+              height: 3,
+              background: "#f8fafc",
+              boxShadow: "0 0 18px rgba(248,250,252,0.9)",
+              opacity: crtFlash,
             }}
           />
         </AbsoluteFill>
       ) : null}
 
-      {/* Desgarro VHS 489 */}
-      {tear489 > 0.004 ? <TearStatic opacity={tear489} /> : null}
-      {tear489 > 0.004 ? (
+      {/* 2) Telón oscuro cayendo */}
+      {curtainOn ? (
+        <AbsoluteFill style={{ overflow: "hidden" }}>
+          <div
+            style={{
+              position: "absolute",
+              left: 0,
+              right: 0,
+              top: curtainY,
+              height: 1920,
+              background:
+                "linear-gradient(180deg, #02030a 0%, #05070f 60%, #080b16 100%)",
+              boxShadow: "0 8px 30px rgba(0,0,0,0.8)",
+            }}
+          />
+        </AbsoluteFill>
+      ) : null}
+
+      {/* 3) Parpadeo de fotograma saltado */}
+      {skipBlink > 0.004 ? (
+        <AbsoluteFill style={{ background: "#000000", opacity: skipBlink }} />
+      ) : null}
+      {skipBlink > 0.004 ? (
         <div
           style={{
             position: "absolute",
             left: 0,
             right: 0,
-            top: interpolate(frame, [489, 501], [820, 700], {
-              extrapolateLeft: "clamp",
-              extrapolateRight: "clamp",
-            }),
-            height: 3,
-            background: "rgba(230,244,255,0.8)",
-            boxShadow: "0 0 18px rgba(34,211,238,0.8)",
-            opacity: tear489,
+            top: 956,
+            height: 6,
+            background: "#f8fafc",
+            opacity: skipBlink * 0.9,
           }}
         />
       ) : null}
 
-      {/* Whip-pan 846 */}
-      {whip846 > 0.004 ? (
-        <WhipStreak from={846} len={10} opacity={whip846} />
+      {/* 4) Flash carmesí Chaos -> Snap */}
+      {crimsonFlash > 0.004 ? (
+        <AbsoluteFill style={{ background: "#7f1d1d", opacity: crimsonFlash }} />
       ) : null}
-
-      {/* Whip-pan + glitch 1113 */}
-      {whip1113 > 0.004 ? (
-        <WhipStreak from={1113} len={12} opacity={whip1113} />
-      ) : null}
-      {tear1113 > 0.004 ? <TearStatic opacity={tear1113 * 0.9} /> : null}
-
-      {/* Apagón duro + destello carmesí 1347 */}
-      {black > 0.004 ? (
-        <AbsoluteFill style={{ background: "#000000", opacity: black }} />
-      ) : null}
-      {whiteSnap > 0.004 ? (
+      {crimsonFlash > 0.004 ? (
         <AbsoluteFill
-          style={{ background: "#FFFFFF", opacity: whiteSnap }}
+          style={{ background: "#ffffff", opacity: crimsonFlash * 0.35 }}
         />
       ) : null}
-      {crimson > 0.004 ? (
-        <AbsoluteFill style={{ background: "#7F1D1D", opacity: crimson }} />
-      ) : null}
 
-      {/* División cromática global en picos de tensión (flash 1) */}
-      {flashTotal > 0.02 ? (
-        <AbsoluteFill style={{ mixBlendMode: "screen" }}>
+      {/* 5) Hoja translúcida de acetato cayendo sobre el lente */}
+      {celOn ? (
+        <AbsoluteFill style={{ overflow: "hidden" }}>
           <div
             style={{
               position: "absolute",
+              left: 0,
+              right: 0,
+              top: celY,
+              height: 1920,
+              background:
+                "linear-gradient(180deg, rgba(148,163,184,0.34) 0%, rgba(203,213,225,0.22) 50%, rgba(148,163,184,0.34) 100%)",
+              borderTop: "2px solid rgba(226,232,240,0.6)",
+              mixBlendMode: "screen",
+            }}
+          />
+        </AbsoluteFill>
+      ) : null}
+
+      {/* 6) Barrido divisor vertical de alto contraste desde x=540 */}
+      {splitOn ? (
+        <AbsoluteFill style={{ opacity: splitFade, mixBlendMode: "screen" }}>
+          <div
+            style={{
+              position: "absolute",
+              left: 540 - splitHalf,
               top: 0,
               bottom: 0,
-              left: 0,
-              width: interpolate(flashTotal, [0, 1], [0, 34], {
-                extrapolateLeft: "clamp",
-                extrapolateRight: "clamp",
-              }),
-              background: "rgba(34,211,238,0.35)",
-              opacity: Math.min(1, flashTotal),
+              width: splitHalf,
+              background: "#dc2626",
             }}
           />
           <div
             style={{
               position: "absolute",
+              left: 540,
               top: 0,
               bottom: 0,
-              right: 0,
-              width: interpolate(flashTotal, [0, 1], [0, 34], {
-                extrapolateLeft: "clamp",
-                extrapolateRight: "clamp",
-              }),
-              background: "rgba(244,63,94,0.35)",
-              opacity: Math.min(1, flashTotal),
+              width: splitHalf,
+              background: "#2563eb",
+            }}
+          />
+          <div
+            style={{
+              position: "absolute",
+              left: 538,
+              top: 0,
+              bottom: 0,
+              width: 4,
+              background: "#ffffff",
+              boxShadow: "0 0 30px rgba(255,255,255,0.95)",
             }}
           />
         </AbsoluteFill>
