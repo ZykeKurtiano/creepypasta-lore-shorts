@@ -1,318 +1,270 @@
-import React, { useEffect, useRef } from "react";
-import {
-  AbsoluteFill,
-  interpolate,
-  random,
-  useCurrentFrame,
-} from "remotion";
-import { flashEnvelope } from "./Camera25D";
+import React from "react";
+import { AbsoluteFill, interpolate, useCurrentFrame } from "remotion";
+import { SCENES } from "../data/episodeConfig";
 
 /**
- * SceneTransitions — Transiciones dinámicas entre escenas (frames globales):
- *  - frame 138 y 260: estallido de flash de cámara vintage + postimagen fría
- *    con división cromática.
- *  - frame 489: desgarro de tracking VHS + ráfaga de estática (12 frames).
- *  - frame 846: barrido horizontal whip-pan (streak de motion blur, 10 frames;
- *    el deslizamiento translateX real lo aplica MainComposition).
- *  - frame 1113: whip-pan + interferencia VHS (12 frames).
- *  - frame 1347: apagón duro / destello carmesí hacia el close-up final.
+ * SceneTransitions — Transiciones narrativas motivadas entre las 8 escenas
+ * (frames globales exactos de SCENES):
+ *
+ *  1 -> 2 (952)  : Cono cálido de linterna barriendo horizontalmente.
+ *  2 -> 3 (1632) : Barrido vertical rocoso bajando hacia la grieta de 20 cm.
+ *  3 -> 4 (1868) : Destello blanco limpio de flash de cámara Kodak.
+ *  4 -> 5 (2242) : Obturador/lente de cámara cerrándose en iris oscuro.
+ *  5 -> 6 (2480) : Línea amarilla de cable desenrollándose en diagonal.
+ *  6 -> 7 (2872) : Barrido tenso verde químico (#3dff7a) hacia la roca iluminada.
+ *  7 -> 8 (3328) : Latigazo oscuro de cuerda abriendo de nuevo la página web.
+ *
+ *  Todo SIN screen shake global. Cada transición dura 10–14 frames y usa
+ *  `pointerEvents: "none"`.
  */
 
-const TearStatic: React.FC<{ opacity: number }> = ({ opacity }) => {
+/** Envolvente centrada en `at`: 0 -> 1 -> 0 en la ventana [at-len/2, at+len/2]. */
+const cover = (frame: number, at: number, len: number): number =>
+  interpolate(frame, [at - len * 0.5, at, at + len * 0.5], [0, 1, 0], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
+
+/** Barrido horizontal (cono cálido de linterna / químico verde). */
+const HorizontalSweep: React.FC<{
+  at: number;
+  len: number;
+  color: string;
+  glow: string;
+  backdrop: string;
+}> = ({ at, len, color, glow, backdrop }) => {
   const frame = useCurrentFrame();
-  const ref = useRef<HTMLCanvasElement | null>(null);
-
-  useEffect(() => {
-    const canvas = ref.current;
-    if (!canvas) {
-      return;
-    }
-    const ctx = canvas.getContext("2d");
-    if (!ctx) {
-      return;
-    }
-    const w = 96;
-    const h = 160;
-    const img = ctx.createImageData(w, h);
-    const tearY = 50 + Math.round((frame * 13) % 90);
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
-        const g = random(frame * 77 + y * w + x);
-        const v = g > 0.5 ? 235 : 18;
-        const shift =
-          y > tearY ? Math.round((random(frame * 3 + y * 5) - 0.5) * 16) : 0;
-        const sx = (x + shift + w) % w;
-        const idx = (y * w + sx) * 4;
-        img.data[idx] = v;
-        img.data[idx + 1] = v;
-        img.data[idx + 2] = v;
-        img.data[idx + 3] = g > 0.5 ? 210 : 95;
-      }
-    }
-    ctx.putImageData(img, 0, 0);
-  }, [frame]);
-
+  const c = cover(frame, at, len);
+  const x = interpolate(frame, [at - len * 0.5, at + len * 0.5], [-440, 1520], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
+  if (c <= 0.001) {
+    return null;
+  }
   return (
-    <canvas
-      ref={ref}
-      width={96}
-      height={160}
-      style={{
-        position: "absolute",
-        inset: 0,
-        width: "100%",
-        height: "100%",
-        imageRendering: "pixelated",
-        opacity,
-        mixBlendMode: "screen",
-      }}
-    />
-  );
-};
-
-const WhipStreak: React.FC<{ from: number; len: number; opacity: number }> = ({
-  from,
-  len,
-  opacity,
-}) => {
-  const frame = useCurrentFrame();
-  const bars = [0, 1, 2, 3, 4, 5, 6];
-  return (
-    <AbsoluteFill style={{ overflow: "hidden" }}>
-      {bars.map((k) => {
-        const x = interpolate(
-          frame,
-          [from, from + len],
-          [-240 + k * 96, 1080 + k * 46],
-          { extrapolateLeft: "clamp", extrapolateRight: "clamp" }
-        );
-        return (
-          <div
-            key={k}
-            style={{
-              position: "absolute",
-              top: -60,
-              left: x,
-              width: 66 + k * 26,
-              height: 2040,
-              background:
-                "linear-gradient(90deg, transparent, rgba(214,238,255,0.16), transparent)",
-              filter: "blur(6px)",
-              opacity,
-            }}
-          />
-        );
-      })}
-      {/* Borde luminoso del barrido */}
+    <AbsoluteFill style={{ pointerEvents: "none", overflow: "hidden" }}>
+      <AbsoluteFill style={{ background: backdrop, opacity: c }} />
       <div
         style={{
           position: "absolute",
-          top: 0,
-          left: interpolate(frame, [from, from + len], [-60, 1120], {
-            extrapolateLeft: "clamp",
-            extrapolateRight: "clamp",
-          }),
-          width: 5,
-          height: 1920,
-          background:
-            "linear-gradient(180deg, transparent, rgba(240,248,255,0.9), transparent)",
-          filter: "blur(1px)",
-          opacity: opacity * 0.9,
-        }}
-      />
-      {/* Oscurecimiento direccional */}
-      <div
-        style={{
-          position: "absolute",
-          inset: 0,
-          background:
-            "linear-gradient(90deg, rgba(2,3,5,0.5), transparent 35%, transparent 65%, rgba(2,3,5,0.5))",
-          opacity,
+          top: -140,
+          left: x,
+          width: 440,
+          height: 2200,
+          background: `linear-gradient(90deg, transparent 0%, ${glow} 40%, ${color} 50%, ${glow} 60%, transparent 100%)`,
+          opacity: c,
+          filter: "blur(4px)",
         }}
       />
     </AbsoluteFill>
   );
 };
 
-export const SceneTransitions: React.FC = () => {
+/** Barrido vertical rocoso descendiendo (hacia la grieta de 20 cm). */
+const VerticalSweep: React.FC<{
+  at: number;
+  len: number;
+  color: string;
+  glow: string;
+  backdrop: string;
+}> = ({ at, len, color, glow, backdrop }) => {
   const frame = useCurrentFrame();
-
-  // --- Destellos de cámara dentro de la escena 1 ---
-  const flash1 = flashEnvelope(frame, 138, 24, 1);
-  const flash1After =
-    frame >= 144 && frame <= 185
-      ? interpolate(frame, [144, 185], [0.26, 0])
-      : 0;
-  const flash2 = flashEnvelope(frame, 260, 17, 0.6);
-  const flash2After =
-    frame >= 266 && frame <= 296
-      ? interpolate(frame, [266, 296], [0.16, 0])
-      : 0;
-  const coldAfter = Math.max(flash1After, flash2After);
-
-  // --- Desgarro VHS (Scene 1 → 2) ---
-  const tear489 = interpolate(frame, [487, 489, 495, 497], [0, 1, 1, 0], {
+  const c = cover(frame, at, len);
+  const y = interpolate(frame, [at - len * 0.5, at + len * 0.5], [-440, 2100], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
   });
-
-  // --- Whip-pan (Scene 2 → 3) ---
-  const whip846 = interpolate(frame, [846, 850, 854, 856], [0, 0.95, 0.5, 0], {
-    extrapolateLeft: "clamp",
-    extrapolateRight: "clamp",
-  });
-
-  // --- Whip-pan + glitch (Scene 3 → 4) ---
-  const whip1113 = interpolate(
-    frame,
-    [1113, 1117, 1121, 1125],
-    [0, 0.9, 0.55, 0],
-    {
-      extrapolateLeft: "clamp",
-      extrapolateRight: "clamp",
-    }
+  if (c <= 0.001) {
+    return null;
+  }
+  return (
+    <AbsoluteFill style={{ pointerEvents: "none", overflow: "hidden" }}>
+      <AbsoluteFill style={{ background: backdrop, opacity: c }} />
+      <div
+        style={{
+          position: "absolute",
+          left: -140,
+          top: y,
+          width: 1360,
+          height: 380,
+          background: `linear-gradient(180deg, transparent 0%, ${glow} 40%, ${color} 50%, ${glow} 60%, transparent 100%)`,
+          opacity: c,
+          filter: "blur(4px)",
+        }}
+      />
+    </AbsoluteFill>
   );
-  const tear1113 = interpolate(frame, [1111, 1113, 1119, 1121], [0, 1, 1, 0], {
+};
+
+/** Destello blanco limpio de flash Kodak. */
+const KodakFlash: React.FC<{ at: number; len: number }> = ({ at, len }) => {
+  const frame = useCurrentFrame();
+  const f = interpolate(frame, [at - 2, at + 1, at + len], [0, 1, 0], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
   });
+  if (f <= 0.001) {
+    return null;
+  }
+  return (
+    <AbsoluteFill style={{ background: "#FFFFFF", opacity: f, pointerEvents: "none" }} />
+  );
+};
 
-  // --- Apagón duro / destello carmesí (Scene 4 → 5) ---
-  // (Guardas de rango explícitas: extrapolateLeft clamp filtraría estos
-  // valores sobre TODOS los frames anteriores.)
-  const black =
-    frame >= 1346 && frame <= 1352
-      ? interpolate(frame, [1346, 1348, 1352], [1, 0.7, 0])
-      : 0;
-  const whiteSnap =
-    frame >= 1347 && frame <= 1349
-      ? interpolate(frame, [1347, 1348, 1349], [0.75, 1, 0])
-      : 0;
-  const crimson =
-    frame >= 1348 && frame <= 1355
-      ? interpolate(frame, [1348, 1351, 1355], [0.85, 0.4, 0])
-      : 0;
+/** Obturador de cámara cerrándose en iris oscuro hacia el túnel. */
+const IrisClose: React.FC<{ at: number; len: number }> = ({ at, len }) => {
+  const frame = useCurrentFrame();
+  const c = cover(frame, at, len);
+  const r = interpolate(frame, [at - len * 0.5, at + len * 0.5], [1400, 30], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
+  if (c <= 0.001) {
+    return null;
+  }
+  return (
+    <AbsoluteFill
+      style={{
+        pointerEvents: "none",
+        opacity: c,
+        background: `radial-gradient(circle at 50% 50%, rgba(0,0,0,0) ${r}px, rgba(0,0,0,0.94) ${r + 30}px, rgba(0,0,0,1) 100%)`,
+      }}
+    />
+  );
+};
 
-  const flashTotal = Math.max(flash1, flash2) + flash1After * 0.5;
+/** Línea amarilla de cable telefónico desenrollándose en diagonal. */
+const CableUnroll: React.FC<{ at: number; len: number }> = ({ at, len }) => {
+  const frame = useCurrentFrame();
+  const c = cover(frame, at, len);
+  const dash = interpolate(frame, [at - len * 0.5, at + len * 0.5], [1, 0], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
+  if (c <= 0.001) {
+    return null;
+  }
+  return (
+    <AbsoluteFill style={{ pointerEvents: "none" }}>
+      <AbsoluteFill style={{ background: "#05070a", opacity: c }} />
+      <svg
+        viewBox="0 0 1080 1920"
+        width="1080"
+        height="1920"
+        style={{ position: "absolute", inset: 0, opacity: c }}
+      >
+        <line
+          x1="80"
+          y1="360"
+          x2="1000"
+          y2="1560"
+          pathLength={1}
+          stroke="#090c12"
+          strokeWidth="26"
+          strokeDasharray="1"
+          strokeDashoffset={dash}
+          strokeLinecap="round"
+          opacity="0.4"
+        />
+        <line
+          x1="80"
+          y1="360"
+          x2="1000"
+          y2="1560"
+          pathLength={1}
+          stroke="#eab308"
+          strokeWidth="15"
+          strokeDasharray="1"
+          strokeDashoffset={dash}
+          strokeLinecap="round"
+        />
+      </svg>
+    </AbsoluteFill>
+  );
+};
 
+/** Latigazo oscuro de cuerda abriendo de nuevo la página web de 2001. */
+const RopeWhip: React.FC<{ at: number; len: number }> = ({ at, len }) => {
+  const frame = useCurrentFrame();
+  const c = cover(frame, at, len);
+  const dash = interpolate(frame, [at - len * 0.5, at + len * 0.5], [1, 0], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
+  if (c <= 0.001) {
+    return null;
+  }
+  return (
+    <AbsoluteFill style={{ pointerEvents: "none" }}>
+      <AbsoluteFill style={{ background: "#04050a", opacity: c }} />
+      <svg
+        viewBox="0 0 1080 1920"
+        width="1080"
+        height="1920"
+        style={{ position: "absolute", inset: 0, opacity: c }}
+      >
+        <path
+          d="M -120 720 C 220 180, 900 300, 1200 1420"
+          pathLength={1}
+          stroke="#090c12"
+          strokeWidth="24"
+          fill="none"
+          strokeDasharray="1"
+          strokeDashoffset={dash}
+          strokeLinecap="round"
+          opacity="0.42"
+        />
+        <path
+          d="M -120 720 C 220 180, 900 300, 1200 1420"
+          pathLength={1}
+          stroke="#d6c5a3"
+          strokeWidth="13"
+          fill="none"
+          strokeDasharray="1"
+          strokeDashoffset={dash}
+          strokeLinecap="round"
+        />
+      </svg>
+    </AbsoluteFill>
+  );
+};
+
+export const SceneTransitions: React.FC = () => {
   return (
     <AbsoluteFill style={{ zIndex: 20, pointerEvents: "none" }}>
-      {/* Flash cámara 1 (smile.jpg) */}
-      {flash1 > 0.004 ? (
-        <AbsoluteFill style={{ background: "#F7FAFD", opacity: flash1 }} />
-      ) : null}
-      {/* Flash cámara 2 (flash) */}
-      {flash2 > 0.004 ? (
-        <AbsoluteFill style={{ background: "#EDF2F8", opacity: flash2 }} />
-      ) : null}
-      {/* Postimagen fría + división cromática */}
-      {coldAfter > 0.004 ? (
-        <AbsoluteFill>
-          <AbsoluteFill
-            style={{ background: "#B9D4EC", opacity: coldAfter }}
-          />
-          <div
-            style={{
-              position: "absolute",
-              top: 0,
-              bottom: 0,
-              left: 0,
-              width: 44,
-              background: "rgba(34,211,238,0.5)",
-              opacity: coldAfter,
-            }}
-          />
-          <div
-            style={{
-              position: "absolute",
-              top: 0,
-              bottom: 0,
-              right: 0,
-              width: 44,
-              background: "rgba(244,63,94,0.5)",
-              opacity: coldAfter,
-            }}
-          />
-        </AbsoluteFill>
-      ) : null}
-
-      {/* Desgarro VHS 489 */}
-      {tear489 > 0.004 ? <TearStatic opacity={tear489} /> : null}
-      {tear489 > 0.004 ? (
-        <div
-          style={{
-            position: "absolute",
-            left: 0,
-            right: 0,
-            top: interpolate(frame, [489, 501], [820, 700], {
-              extrapolateLeft: "clamp",
-              extrapolateRight: "clamp",
-            }),
-            height: 3,
-            background: "rgba(230,244,255,0.8)",
-            boxShadow: "0 0 18px rgba(34,211,238,0.8)",
-            opacity: tear489,
-          }}
-        />
-      ) : null}
-
-      {/* Whip-pan 846 */}
-      {whip846 > 0.004 ? (
-        <WhipStreak from={846} len={10} opacity={whip846} />
-      ) : null}
-
-      {/* Whip-pan + glitch 1113 */}
-      {whip1113 > 0.004 ? (
-        <WhipStreak from={1113} len={12} opacity={whip1113} />
-      ) : null}
-      {tear1113 > 0.004 ? <TearStatic opacity={tear1113 * 0.9} /> : null}
-
-      {/* Apagón duro + destello carmesí 1347 */}
-      {black > 0.004 ? (
-        <AbsoluteFill style={{ background: "#000000", opacity: black }} />
-      ) : null}
-      {whiteSnap > 0.004 ? (
-        <AbsoluteFill
-          style={{ background: "#FFFFFF", opacity: whiteSnap }}
-        />
-      ) : null}
-      {crimson > 0.004 ? (
-        <AbsoluteFill style={{ background: "#7F1D1D", opacity: crimson }} />
-      ) : null}
-
-      {/* División cromática global en picos de tensión (flash 1) */}
-      {flashTotal > 0.02 ? (
-        <AbsoluteFill style={{ mixBlendMode: "screen" }}>
-          <div
-            style={{
-              position: "absolute",
-              top: 0,
-              bottom: 0,
-              left: 0,
-              width: interpolate(flashTotal, [0, 1], [0, 34], {
-                extrapolateLeft: "clamp",
-                extrapolateRight: "clamp",
-              }),
-              background: "rgba(34,211,238,0.35)",
-              opacity: Math.min(1, flashTotal),
-            }}
-          />
-          <div
-            style={{
-              position: "absolute",
-              top: 0,
-              bottom: 0,
-              right: 0,
-              width: interpolate(flashTotal, [0, 1], [0, 34], {
-                extrapolateLeft: "clamp",
-                extrapolateRight: "clamp",
-              }),
-              background: "rgba(244,63,94,0.35)",
-              opacity: Math.min(1, flashTotal),
-            }}
-          />
-        </AbsoluteFill>
-      ) : null}
+      {/* 1 -> 2 : cono cálido de linterna barriendo hacia la oscuridad */}
+      <HorizontalSweep
+        at={SCENES.scene2.start}
+        len={12}
+        color="#fde68a"
+        glow="#f59e0b"
+        backdrop="#160d03"
+      />
+      {/* 2 -> 3 : barrido vertical rocoso bajando hacia la grieta de 20 cm */}
+      <VerticalSweep
+        at={SCENES.scene3.start}
+        len={12}
+        color="#4a403a"
+        glow="#6b5d50"
+        backdrop="#0a080c"
+      />
+      {/* 3 -> 4 : destello blanco limpio de flash Kodak */}
+      <KodakFlash at={SCENES.scene4.start} len={10} />
+      {/* 4 -> 5 : obturador cerrándose en iris oscuro hacia el túnel */}
+      <IrisClose at={SCENES.scene5.start} len={14} />
+      {/* 5 -> 6 : cable amarillo desenrollándose en diagonal */}
+      <CableUnroll at={SCENES.scene6.start} len={12} />
+      {/* 6 -> 7 : barrido tenso verde químico hacia la roca iluminada */}
+      <HorizontalSweep
+        at={SCENES.scene7.start}
+        len={12}
+        color="#3dff7a"
+        glow="#86efac"
+        backdrop="#052e16"
+      />
+      {/* 7 -> 8 : latigazo oscuro de cuerda abriendo la página web de 2001 */}
+      <RopeWhip at={SCENES.scene8.start} len={14} />
     </AbsoluteFill>
   );
 };

@@ -1,107 +1,82 @@
 import React from "react";
-import {
-  AbsoluteFill,
-  Easing,
-  interpolate,
-  Sequence,
-  useCurrentFrame,
-  useVideoConfig,
-} from "remotion";
-import { AudioMaster } from "./components/AudioMaster";
-import { Camera25D } from "./components/Camera25D";
-import { KineticSubtitles } from "./components/KineticSubtitles";
+import { AbsoluteFill, Sequence } from "remotion";
+import { SCENES } from "./data/episodeConfig";
+import { Scene1DiaryAndFistHole } from "./scenes/Scene1DiaryAndFistHole";
+import { Scene2WarningsAndScream } from "./scenes/Scene2WarningsAndScream";
+import { Scene3Squeeze20cm } from "./scenes/Scene3Squeeze20cm";
+import { Scene4SecretChamberKodak } from "./scenes/Scene4SecretChamberKodak";
+import { Scene5JoeTrauma } from "./scenes/Scene5JoeTrauma";
+import { Scene6PhoneBlackoutGlowstick } from "./scenes/Scene6PhoneBlackoutGlowstick";
+import { Scene7BoulderMovedAndRopeCut } from "./scenes/Scene7BoulderMovedAndRopeCut";
+import { Scene8DiaryOutroAndCta } from "./scenes/Scene8DiaryOutroAndCta";
 import { SceneTransitions } from "./components/SceneTransitions";
+import { KineticSubtitles } from "./components/KineticSubtitles";
 import { VhsPostProcess } from "./components/VhsPostProcess";
-import { TOTAL_FRAMES } from "./data/episodeConfig";
-import { Scene1CrtHook } from "./scenes/Scene1CrtHook";
-import { Scene2MaryBedroom } from "./scenes/Scene2MaryBedroom";
-import { Scene3RetroEmailRetake } from "./scenes/Scene3RetroEmailRetake";
-import { Scene4BiologicalForest } from "./scenes/Scene4BiologicalForest";
-import { Scene5ChillingOutro } from "./scenes/Scene5ChillingOutro";
+import { AudioMaster } from "./components/AudioMaster";
 
 /**
- * MainComposition — Orquestador maestro.
+ * MainComposition — Ted el Espeleólogo (Estándar v12).
  *
- * Monta las 5 escenas 2.5D en <Sequence>, envuelve cada una con la
- * Camera25D (handheld + zoom punches), ejecuta las transiciones
- * dinámicas entre escenas (deslizamiento whip-pan real sobre las dos
- * escenas implicadas) y apila encima subtítulos, post-proceso VHS y
- * la mezcla de audio.
+ *  Conecta las 8 escenas en <Sequence> usando los límites exactos de SCENES
+ *  (cada escena controla su propia cámara suave motivada, SIN Camera25D
+ *  handheld). Encima: SceneTransitions, KineticSubtitles, VhsPostProcess
+ *  (SIN shake) y AudioMaster.
  */
-
-interface SceneSpec {
-  start: number;
-  end: number;
-  Component: React.FC;
-}
-
-const SCENE_SPECS: SceneSpec[] = [
-  { start: 0, end: 489, Component: Scene1CrtHook },
-  { start: 489, end: 846, Component: Scene2MaryBedroom },
-  { start: 846, end: 1113, Component: Scene3RetroEmailRetake },
-  { start: 1113, end: 1347, Component: Scene4BiologicalForest },
-  { start: 1347, end: TOTAL_FRAMES, Component: Scene5ChillingOutro },
-];
-
-/** Fronteras con whip-pan: duración del barrido en frames. */
-const WHIP_WINDOWS: Record<number, number> = {
-  846: 10,
-  1113: 12,
-};
-
 export const MainComposition: React.FC = () => {
-  const frame = useCurrentFrame();
-  const { width } = useVideoConfig();
-
   return (
     <AbsoluteFill style={{ backgroundColor: "#040507" }}>
-      {/* Escenas con deslizamiento whip-pan real en las fronteras */}
-      {SCENE_SPECS.map(({ start, end, Component }, i) => {
-        const whipIn = WHIP_WINDOWS[start] ?? 0;
-        const whipOut = WHIP_WINDOWS[end] ?? 0;
-        if (frame < start || frame >= end + whipOut) {
-          return null;
-        }
+      <Sequence
+        from={SCENES.scene1.start}
+        durationInFrames={SCENES.scene1.end - SCENES.scene1.start}
+      >
+        <Scene1DiaryAndFistHole />
+      </Sequence>
+      <Sequence
+        from={SCENES.scene2.start}
+        durationInFrames={SCENES.scene2.end - SCENES.scene2.start}
+      >
+        <Scene2WarningsAndScream />
+      </Sequence>
+      <Sequence
+        from={SCENES.scene3.start}
+        durationInFrames={SCENES.scene3.end - SCENES.scene3.start}
+      >
+        <Scene3Squeeze20cm />
+      </Sequence>
+      <Sequence
+        from={SCENES.scene4.start}
+        durationInFrames={SCENES.scene4.end - SCENES.scene4.start}
+      >
+        <Scene4SecretChamberKodak />
+      </Sequence>
+      <Sequence
+        from={SCENES.scene5.start}
+        durationInFrames={SCENES.scene5.end - SCENES.scene5.start}
+      >
+        <Scene5JoeTrauma />
+      </Sequence>
+      <Sequence
+        from={SCENES.scene6.start}
+        durationInFrames={SCENES.scene6.end - SCENES.scene6.start}
+      >
+        <Scene6PhoneBlackoutGlowstick />
+      </Sequence>
+      <Sequence
+        from={SCENES.scene7.start}
+        durationInFrames={SCENES.scene7.end - SCENES.scene7.start}
+      >
+        <Scene7BoulderMovedAndRopeCut />
+      </Sequence>
+      <Sequence
+        from={SCENES.scene8.start}
+        durationInFrames={SCENES.scene8.end - SCENES.scene8.start}
+      >
+        <Scene8DiaryOutroAndCta />
+      </Sequence>
 
-        let tx = 0;
-        if (whipIn > 0 && frame < start + whipIn) {
-          tx = interpolate(frame, [start, start + whipIn], [width, 0], {
-            easing: Easing.in(Easing.cubic),
-            extrapolateLeft: "clamp",
-            extrapolateRight: "clamp",
-          });
-        } else if (whipOut > 0 && frame >= end) {
-          tx = interpolate(frame, [end, end + whipOut], [0, -width * 0.65], {
-            easing: Easing.out(Easing.cubic),
-            extrapolateLeft: "clamp",
-            extrapolateRight: "clamp",
-          });
-        }
-
-        return (
-          <AbsoluteFill
-            key={i}
-            style={{ transform: `translateX(${tx}px)`, overflow: "hidden" }}
-          >
-            <Sequence from={start} durationInFrames={end - start + whipOut}>
-              <Camera25D sceneStart={start} sceneEnd={end}>
-                <Component />
-              </Camera25D>
-            </Sequence>
-          </AbsoluteFill>
-        );
-      })}
-
-      {/* Transiciones dinámicas entre escenas */}
       <SceneTransitions />
-
-      {/* Subtítulos cinéticos palabra por palabra */}
       <KineticSubtitles />
-
-      {/* Post-procesado VHS + HUD */}
       <VhsPostProcess />
-
-      {/* Mezcla de audio */}
       <AudioMaster />
     </AbsoluteFill>
   );
