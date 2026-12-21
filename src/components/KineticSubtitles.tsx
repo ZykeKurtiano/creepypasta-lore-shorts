@@ -4,18 +4,18 @@ import { TRANSCRIPT_WORDS, WordTiming } from "../data/transcript";
 import { FONT_SANS } from "./SafeZone";
 
 /**
- * KineticSubtitles — Subtítulos cinéticos palabra por palabra.
+ * KineticSubtitles — Subtítulos cinéticos palabra por palabra (Estándar v12)
+ * con Marco de Evidencia de 4 Nodos.
  *
- * - Anclados a top: 1235px (~66% de altura, siempre sobre y=1440).
- * - Contenedor centrado estricto (left 0, right 0, width 100%, flex
- *   center, textAlign center, paddingInline 90) y píldora maxWidth 740.
- * - TODAS las palabras visibles en hueso brillante (#F2EFE9, sin
- *   atenuación gris); la palabra activa se resalta en carmesí sangre
- *   (#DC2626) o amarillo pálido (#FDE047) con pop sutil.
- * - La píldora se mantiene visible (opacity >= 0.88) durante las pausas
- *   breves tras una frase, y desaparece solo en silencios largos.
- * - Fraseado anti-huérfanas: 2–4 palabras, máx ~24 chars, puntuación
- *   consciente, y NINGUNA frase de una sola palabra suelta.
+ * - Anclados a top: 1235px, centrado estricto (left 0, right 0, width 100%,
+ *   flex center, textAlign center, paddingInline 90) y píldora maxWidth 740.
+ * - TODAS las palabras visibles en hueso brillante #F2EFE9.
+ * - Cuando una palabra tiene evidenceBox:true y está activa, se envuelve en
+ *   un recuadro técnico de selección de 4 nodos en las esquinas (4 cuadraditos
+ *   de 6x6 px + borde fino de 2 px en cian #38BDF8 / amarillo #FDE047 / rojo
+ *   #EF4444 según w.emphasis), animado con spring seco {damping:15,
+ *   stiffness:260} sincronizado al milisegundo con transcript.ts.
+ * - Fraseado anti-huérfanas limpio (2–4 palabras, nunca huérfanas sueltas).
  */
 
 interface Phrase {
@@ -110,8 +110,6 @@ function buildPhrases(): Phrase[] {
   }
 
   // 4. ANTI-HUÉRFANAS ESTRICTO: ninguna frase de una sola palabra.
-  //    Si una frase queda con 1 palabra y comparte ráfaga con la
-  //    anterior, se fusiona con ella (nunca queda suelta como "verla.").
   const merged: Phrase[] = [];
   for (const p of phrases) {
     const prev = merged[merged.length - 1];
@@ -123,10 +121,7 @@ function buildPhrases(): Phrase[] {
     }
   }
 
-  // 5. Revisión final: si aún queda una frase de 1 palabra corta
-  //    (p. ej. huérfanas entre ráfagas), fusionarla con la anterior.
-  //    Los golpes dramáticos largos como "smile.jpg." (10+ chars)
-  //    permanecen como latido propio.
+  // 5. Revisión final de huérfanas sueltas cortas.
   const final: Phrase[] = [];
   for (const p of merged) {
     const prev = final[final.length - 1];
@@ -148,10 +143,10 @@ function buildPhrases(): Phrase[] {
 
 const PHRASES: Phrase[] = buildPhrases();
 
-const ACTIVE_COLORS = {
-  default: "#F2EFE9",
-  blood: "#DC2626",
+const EVIDENCE_COLORS = {
+  cyan: "#38BDF8",
   yellow: "#FDE047",
+  blood: "#EF4444",
 } as const;
 
 export const KineticSubtitles: React.FC = () => {
@@ -248,29 +243,77 @@ export const KineticSubtitles: React.FC = () => {
               })
             : 0;
 
-          // TODAS las palabras en hueso brillante; la activa cambia de color.
-          const color = active ? ACTIVE_COLORS[w.emphasis ?? "default"] : "#F2EFE9";
-          const opacityWord = active ? 1 : 0.92;
+          // Marco de evidencia: recuadro de 4 nodos cuando la palabra está
+          // activa (o recién activada) y tiene evidenceBox:true.
+          const boxActive =
+            w.evidenceBox && !holdPause && t >= w.start - 0.02 && t < w.end + 0.3;
+          const boxSpring = boxActive
+            ? spring({
+                frame: frame - Math.round(w.start * fps),
+                fps,
+                config: { damping: 15, stiffness: 260 },
+              })
+            : 0;
+          const boxColor =
+            EVIDENCE_COLORS[w.emphasis ?? "cyan"];
 
+          const wordNode = <>{w.word}</>;
+
+          // TODAS las palabras en hueso brillante #F2EFE9.
+          const textStyle: React.CSSProperties = {
+            display: "inline-block",
+            color: "#F2EFE9",
+            opacity: active ? 1 : 0.92,
+            transform: `scale(${1 + pop * 0.06}) translateY(${-pop * 3}px)`,
+            textShadow: "0 2px 10px rgba(0,0,0,0.7)",
+            whiteSpace: "pre",
+          };
+
+          if (!boxActive) {
+            return (
+              <span key={i} style={textStyle}>
+                {wordNode}
+              </span>
+            );
+          }
+
+          // Recuadro técnico de selección con 4 nodos en las esquinas.
           return (
             <span
               key={i}
               style={{
                 display: "inline-block",
-                color,
-                opacity: opacityWord,
-                transform: `scale(${1 + pop * 0.06}) translateY(${-pop * 3}px)`,
-                textShadow: active
-                  ? w.emphasis === "blood"
-                    ? "0 0 22px rgba(220,38,38,0.5)"
-                    : w.emphasis === "yellow"
-                      ? "0 0 22px rgba(253,224,71,0.5)"
-                      : "0 0 18px rgba(242,239,233,0.35)"
-                  : "0 2px 10px rgba(0,0,0,0.7)",
+                position: "relative",
+                color: "#F2EFE9",
+                padding: "2px 12px",
+                border: `2px solid ${boxColor}`,
+                borderRadius: 8,
+                boxShadow: `0 0 18px ${boxColor}55`,
+                transform: `scale(${0.94 + 0.06 * boxSpring})`,
                 whiteSpace: "pre",
               }}
             >
-              {w.word}
+              {wordNode}
+              {(
+                [
+                  { left: -6, top: -6 },
+                  { right: -6, top: -6 },
+                  { left: -6, bottom: -6 },
+                  { right: -6, bottom: -6 },
+                ] as const
+              ).map((pos, n) => (
+                <span
+                  key={n}
+                  style={{
+                    position: "absolute",
+                    width: 6,
+                    height: 6,
+                    background: boxColor,
+                    borderRadius: 1,
+                    ...pos,
+                  }}
+                />
+              ))}
             </span>
           );
         })}

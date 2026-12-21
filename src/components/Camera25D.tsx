@@ -1,22 +1,20 @@
 import React from "react";
 import {
   AbsoluteFill,
+  Easing,
   interpolate,
-  spring,
   useCurrentFrame,
-  useVideoConfig,
 } from "remotion";
-import { TRANSCRIPT_WORDS } from "../data/transcript";
 
 /**
- * Camera25D — Cámara 2.5D continua tipo handheld que envuelve cada escena:
- *  - balanceo multi-frecuencia suave (translateX/translateY + rotate ±0.4°),
- *  - deriva de zoom lenta y constante (ningún plano es estático),
- *  - golpes de zoom con spring() sincronizados con palabras clave
- *    (zoomPunch: true) del guion.
+ * Camera25D — Cámara 2.5D continua SIN SHAKE (Estándar v12).
  *
- * Recibe los límites globales de la escena para poder evaluar el
- * transcript en tiempo global aunque viva dentro de un <Sequence>.
+ * Solo permite un paneo/zoom cinematográfico ultrasuave y continuo:
+ *  - zoom lento 1.0 -> 1.04 a lo largo de la escena (sin sin/cos de temblor),
+ *  - deriva de paneo lineal constante (nada de vibración handheld).
+ *
+ * Recibe los límites de la escena para calcular el avance de la cámara
+ * aunque viva dentro de un <Sequence>.
  */
 interface Camera25DProps {
   sceneStart: number;
@@ -28,53 +26,23 @@ interface Camera25DProps {
 export const Camera25D: React.FC<Camera25DProps> = ({
   sceneStart,
   sceneEnd,
-  zoomDrift = 0.07,
+  zoomDrift = 0.04,
   children,
 }) => {
   const frame = useCurrentFrame(); // frame local de la escena
-  const { fps } = useVideoConfig();
-
-  const global = frame + sceneStart;
   const sceneLen = Math.max(1, sceneEnd - sceneStart);
-  const progress = Math.min(1, Math.max(0, (global - sceneStart) / sceneLen));
+  const progress = Math.min(1, Math.max(0, frame / sceneLen));
 
-  // Balanceo handheld multi-frecuencia (determinista).
-  const tx =
-    Math.sin(global * 0.011) * 6 +
-    Math.sin(global * 0.0053 + 1.7) * 4.2;
-  const ty =
-    Math.cos(global * 0.009) * 5 +
-    Math.sin(global * 0.0041 + 0.9) * 3.1;
-  const rot =
-    Math.sin(global * 0.007 + 0.5) * 0.38 +
-    Math.sin(global * 0.0031 + 2.2) * 0.16;
+  // Zoom cinematográfico ultrasuave y continuo (1.0 -> 1.04).
+  const scale = 1 + progress * zoomDrift;
 
-  // Deriva de zoom continua (zoom-in lento durante toda la escena).
-  const drift = 1 + progress * zoomDrift;
-
-  // Golpes de zoom por palabras clave (zoomPunch) del guion.
-  let punch = 0;
-  for (const w of TRANSCRIPT_WORDS) {
-    if (!w.zoomPunch) {
-      continue;
-    }
-    const startFrame = w.start * fps;
-    const d = global - startFrame;
-    if (d >= 0 && d <= 18) {
-      const p = spring({
-        frame: d,
-        fps,
-        config: { damping: 190, mass: 0.55, stiffness: 130 },
-      });
-      punch = Math.max(punch, p);
-    }
-  }
-
-  const shakeX = Math.sin(global * 1.9) * 3.2 * punch;
-  const shakeY = Math.cos(global * 1.6) * 2.4 * punch;
-
-  const scale = drift * (1 + punch * 0.07);
-  const easedRot = rot + punch * Math.sin(global * 1.3) * 0.3;
+  // Paneo continuo de deriva (lineal, SIN sin/cos): muy sutil.
+  const tx = interpolate(progress, [0, 1], [0, -8], {
+    easing: Easing.inOut(Easing.sin),
+  });
+  const ty = interpolate(progress, [0, 1], [0, -5], {
+    easing: Easing.inOut(Easing.sin),
+  });
 
   return (
     <AbsoluteFill
@@ -85,7 +53,7 @@ export const Camera25D: React.FC<Camera25DProps> = ({
     >
       <AbsoluteFill
         style={{
-          transform: `translate(${tx + shakeX}px, ${ty + shakeY}px) rotate(${easedRot}deg) scale(${scale})`,
+          transform: `translate(${tx}px, ${ty}px) scale(${scale})`,
           transformOrigin: "50% 50%",
         }}
       >

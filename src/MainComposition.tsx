@@ -1,32 +1,26 @@
 import React from "react";
-import {
-  AbsoluteFill,
-  Easing,
-  interpolate,
-  Sequence,
-  useCurrentFrame,
-  useVideoConfig,
-} from "remotion";
+import { AbsoluteFill, Sequence } from "remotion";
 import { AudioMaster } from "./components/AudioMaster";
 import { Camera25D } from "./components/Camera25D";
 import { KineticSubtitles } from "./components/KineticSubtitles";
 import { SceneTransitions } from "./components/SceneTransitions";
 import { VhsPostProcess } from "./components/VhsPostProcess";
-import { TOTAL_FRAMES } from "./data/episodeConfig";
-import { Scene1CrtHook } from "./scenes/Scene1CrtHook";
-import { Scene2MaryBedroom } from "./scenes/Scene2MaryBedroom";
-import { Scene3RetroEmailRetake } from "./scenes/Scene3RetroEmailRetake";
-import { Scene4BiologicalForest } from "./scenes/Scene4BiologicalForest";
-import { Scene5ChillingOutro } from "./scenes/Scene5ChillingOutro";
+import { SCENES } from "./data/episodeConfig";
+import { Scene1MowglisPalace } from "./scenes/Scene1MowglisPalace";
+import { Scene2PhotoNegativeMickey } from "./scenes/Scene2PhotoNegativeMickey";
+import { Scene3FnatiMonitors } from "./scenes/Scene3FnatiMonitors";
+import { Scene4FloridaBasement2007 } from "./scenes/Scene4FloridaBasement2007";
+import { Scene5ForensicPaleSuit } from "./scenes/Scene5ForensicPaleSuit";
+import { Scene6OfficerPhoneTwist } from "./scenes/Scene6OfficerPhoneTwist";
+import { Scene7DualOutroCta } from "./scenes/Scene7DualOutroCta";
 
 /**
- * MainComposition — Orquestador maestro.
+ * MainComposition — Orquestador maestro (Estándar v12).
  *
- * Monta las 5 escenas 2.5D en <Sequence>, envuelve cada una con la
- * Camera25D (handheld + zoom punches), ejecuta las transiciones
- * dinámicas entre escenas (deslizamiento whip-pan real sobre las dos
- * escenas implicadas) y apila encima subtítulos, post-proceso VHS y
- * la mezcla de audio.
+ * Monta las 7 escenas 2.5D en <Sequence> (límites exactos de SCENES),
+ * envuelve cada una con Camera25D (deriva/zoom suaves, SIN shake) y apila
+ * encima las transiciones temáticas, los subtítulos cinéticos con marco de
+ * evidencia, el post-proceso VHS (sin shake) y la mezcla de audio.
  */
 
 interface SceneSpec {
@@ -36,72 +30,42 @@ interface SceneSpec {
 }
 
 const SCENE_SPECS: SceneSpec[] = [
-  { start: 0, end: 489, Component: Scene1CrtHook },
-  { start: 489, end: 846, Component: Scene2MaryBedroom },
-  { start: 846, end: 1113, Component: Scene3RetroEmailRetake },
-  { start: 1113, end: 1347, Component: Scene4BiologicalForest },
-  { start: 1347, end: TOTAL_FRAMES, Component: Scene5ChillingOutro },
+  { start: SCENES.scene1.start, end: SCENES.scene1.end, Component: Scene1MowglisPalace },
+  { start: SCENES.scene2.start, end: SCENES.scene2.end, Component: Scene2PhotoNegativeMickey },
+  { start: SCENES.scene3.start, end: SCENES.scene3.end, Component: Scene3FnatiMonitors },
+  { start: SCENES.scene4.start, end: SCENES.scene4.end, Component: Scene4FloridaBasement2007 },
+  { start: SCENES.scene5.start, end: SCENES.scene5.end, Component: Scene5ForensicPaleSuit },
+  { start: SCENES.scene6.start, end: SCENES.scene6.end, Component: Scene6OfficerPhoneTwist },
+  { start: SCENES.scene7.start, end: SCENES.scene7.end, Component: Scene7DualOutroCta },
 ];
 
-/** Fronteras con whip-pan: duración del barrido en frames. */
-const WHIP_WINDOWS: Record<number, number> = {
-  846: 10,
-  1113: 12,
-};
-
 export const MainComposition: React.FC = () => {
-  const frame = useCurrentFrame();
-  const { width } = useVideoConfig();
-
   return (
     <AbsoluteFill style={{ backgroundColor: "#040507" }}>
-      {/* Escenas con deslizamiento whip-pan real en las fronteras */}
-      {SCENE_SPECS.map(({ start, end, Component }, i) => {
-        const whipIn = WHIP_WINDOWS[start] ?? 0;
-        const whipOut = WHIP_WINDOWS[end] ?? 0;
-        if (frame < start || frame >= end + whipOut) {
-          return null;
-        }
+      {/* Escenas 2.5D en <Sequence> con cámara suave (sin shake) */}
+      {SCENE_SPECS.map(({ start, end, Component }, i) => (
+        <Sequence
+          key={i}
+          from={start}
+          durationInFrames={end - start}
+          premountFor={8}
+        >
+          <Camera25D sceneStart={start} sceneEnd={end}>
+            <Component />
+          </Camera25D>
+        </Sequence>
+      ))}
 
-        let tx = 0;
-        if (whipIn > 0 && frame < start + whipIn) {
-          tx = interpolate(frame, [start, start + whipIn], [width, 0], {
-            easing: Easing.in(Easing.cubic),
-            extrapolateLeft: "clamp",
-            extrapolateRight: "clamp",
-          });
-        } else if (whipOut > 0 && frame >= end) {
-          tx = interpolate(frame, [end, end + whipOut], [0, -width * 0.65], {
-            easing: Easing.out(Easing.cubic),
-            extrapolateLeft: "clamp",
-            extrapolateRight: "clamp",
-          });
-        }
-
-        return (
-          <AbsoluteFill
-            key={i}
-            style={{ transform: `translateX(${tx}px)`, overflow: "hidden" }}
-          >
-            <Sequence from={start} durationInFrames={end - start + whipOut}>
-              <Camera25D sceneStart={start} sceneEnd={end}>
-                <Component />
-              </Camera25D>
-            </Sequence>
-          </AbsoluteFill>
-        );
-      })}
-
-      {/* Transiciones dinámicas entre escenas */}
+      {/* Transiciones narrativas temáticas entre escenas */}
       <SceneTransitions />
 
-      {/* Subtítulos cinéticos palabra por palabra */}
+      {/* Subtítulos cinéticos palabra por palabra con marco de evidencia */}
       <KineticSubtitles />
 
-      {/* Post-procesado VHS + HUD */}
+      {/* Post-procesado VHS (viñeta, grano sutil y scanlines al 4%, SIN shake) */}
       <VhsPostProcess />
 
-      {/* Mezcla de audio */}
+      {/* Mezcla de audio (narración + música con ducking + 5 SFX) */}
       <AudioMaster />
     </AbsoluteFill>
   );
